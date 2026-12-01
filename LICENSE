@@ -1,0 +1,20 @@
+Copyright (c) 2026 Jaime Calvente. All rights reserved.
+
+This repository is public so that its source code can be read and evaluated,
+for example by prospective clients. You may view the code and run it on your
+own computer to evaluate it.
+
+No other rights are granted. Without prior written permission from the
+copyright holder you may not copy, modify, distribute, sublicense or sell this
+software, in whole or in part, or use it in any other project or product,
+commercial or not.
+
+Third-party components keep their own licences. The Archivo font in
+orderline/static/fonts/ is under the SIL Open Font License (OFL.txt there).
+
+To use this code in a project, contact the author:
+https://www.upwork.com/freelancers/~01d72a97dbfe68c2f6
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.

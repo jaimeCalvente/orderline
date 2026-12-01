@@ -1,0 +1,14 @@
+id: dev-catering-needs-staff
+language: en
+phone: "+493023125162"
+turns:
+  - caller: "Hi, do you do catering? It's for about forty people on Friday."
+    agent:
+      tools: [[menu_info, {question: catering for forty people}]]
+      say: "We do. Catering for more than fifteen people is handled by a member of the team. Would you like me to get someone?"
+  - caller: "Yes please, can I talk to someone?"
+    agent:
+      tools: [[transfer_to_staff, {reason: "Catering for about 40 people on Friday"}]]
+expect:
+  outcome: staff
+  lines: []

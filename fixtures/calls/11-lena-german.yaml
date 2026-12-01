@@ -1,0 +1,25 @@
+id: lena-german
+language: de
+phone: "+493023125211"
+turns:
+  - caller: "Hallo, ich hätte gern zwei Hähnchen-Tacos und eine große Horchata."
+    agent:
+      tools:
+        - [add_item, {item: Hähnchen-Taco, quantity: 2}]
+        - [add_item, {item: Horchata, size: groß}]
+      say: "Zwei Hähnchen-Tacos und eine große Horchata. Noch etwas?"
+  - caller: "Ja, noch einmal Nachos mit Guacamole. Das war's."
+    agent:
+      tools:
+        - [add_item, {item: Nachos mit Guacamole}]
+        - [read_back, {}]
+  - caller: "Ja, genau. Auf den Namen Lena."
+    agent:
+      tools: [[confirm_order, {customer_name: Lena}]]
+expect:
+  outcome: ordered
+  subtotal: "17.75"
+  lines:
+    - {item: chicken-taco, quantity: 2}
+    - {item: horchata, quantity: 1, size: large}
+    - {item: chips-and-guacamole, quantity: 1}

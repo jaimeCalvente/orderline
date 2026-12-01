@@ -1,0 +1,345 @@
+"""One phone call: its cart, what was said, every tool call and the timing of every reply.
+
+Every engine (the self-hosted pipeline, OpenAI Realtime, the scripted demo) drives a call through this class, so the
+rules and the measurements are the same whichever engine is answering.
+"""
+
+from __future__ import annotations
+
+import time
+import uuid
+from collections.abc import Callable
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from .cart import Cart, CartError, spoken_confirmation
+from .events import EventBus
+from .menu import Menu, normalise
+from .prompt import LANGUAGE_NAMES
+from .store import Store
+from .tools import TOOL_NAMES
+
+# menu_info matches facts on the first four letters of each word ("opening" finds "Open"), plus a few synonyms.
+STOPWORDS = {"what", "your", "with", "have", "does", "that", "this", "which", "when", "much", "many", "they", "there",
+             "el", "los", "las", "que", "como", "para", "una", "uno", "the", "and", "you", "are", "how", "can", "del",
+             "wie", "was", "ist", "sie", "der", "die", "das", "ihr", "habe", "gibt", "eine", "ein", "und", "auch"}
+SYNONYMS = {"hour": "open", "late": "open", "clos": "open", "hora": "abri", "spic": "hot", "addr": "pick",
+            "wher": "pick", "deli": "pick", "part": "cate", "peop": "cate", "offe": "geof", "lang": "geof",
+            "wann": "geof", "schl": "geof", "adre": "abho", "lief": "abho", "pers": "cate", "leut": "cate"}
+
+# A transfer to staff needs the caller's own words to ask for one (small models otherwise transfer callers who are
+# only saying goodbye). Phrases are matched on normalised text, with spaces around each word.
+STAFF_PHRASES = (" person ", " someone ", " somebody ", " human ", " staff ", " manager ", " owner ", " talk to ",
+                 " speak to ", " catering ", " cater ", " complaint ", " complain ", " allerg", " persona ",
+                 " alguien ", " encargad", " gerente ", " hablar con ", " queja ", " alergi", " banquete ",
+                 " jemand", " mitarbeiter", " mensch", " chef ", " sprechen", " beschwerde", " reklamation",
+                 " allergi", " personal ", " inhaber")
+
+# The caller saying they have finished ordering, in each language (matched on normalised text). Code, not the
+# model, notices this, so the read-back always comes from the cart.
+DONE_PHRASES = (" that all ", " that it ", " that everything ", " i m done ", " nothing else ", " that s all ",
+                " that s it ", " that s everything ", " das war ", " das ist alle", " das wars ", " mehr nicht ",
+                " sonst nicht", " nichts mehr ", " eso es todo ", " es todo ", " nada mas ", " eso seria todo ",
+                " ya esta ")
+
+# A bare "no" after "anything else?" also means done.
+JUST_NO = {"no", "nope", "nein", "no thank", "no thank you", "nein danke", "no gracia", "no grax", "nah"}
+
+# Words a small model sometimes passes as the pickup name ("Ja, genau" -> customer_name="Ja, genau").
+NOT_A_NAME = {"ja", "genau", "yes", "yeah", "yep", "si", "correct", "correcto", "right", "ok", "okay", "passt",
+              "stimmt", "bitte", "das", "ist", "richtig", "perfect", "perfecto", "sure", "claro", "it", "that", "s",
+              "the", "name", "nombre", "auf", "den", "namen", "for", "para", "de", "a", "gast", "guest", "kunde",
+              "customer", "cliente", "sie", "du", "usted", "you", "unknown"}
+
+# Tool batches made only of these are answered by code: no second model pass, so the reply starts sooner and the
+# read-back and confirmation are always word for word.
+SPEAKABLE_TOOLS = {"add_item", "remove_item", "set_quantity", "set_size", "set_modifier", "read_back",
+                   "confirm_order", "transfer_to_staff", "decline_recording", "set_language"}
+
+STAGES = ("greeting", "taking", "read_back", "confirmed", "staff", "abandoned")
+
+
+def new_call_id() -> str:
+    return "call_" + uuid.uuid4().hex[:12]
+
+
+class CallSession:
+    def __init__(self, *, store: Store, menu: Menu, events: EventBus | None = None, channel: str, engine: str,
+                 phone: str | None = None, language: str | None = None, call_id: str | None = None, demo: bool = False,
+                 clock: Callable[[], float] = time.monotonic, now: Callable[[], datetime] | None = None):
+        self.store, self.menu, self.events = store, menu, events or EventBus()
+        self.id = call_id or new_call_id()
+        self.channel, self.engine, self.phone, self.demo = channel, engine, phone, demo
+        language = language or menu.languages[0]
+        self.language = language            # the language the agent speaks now
+        self.languages: list[str] = []      # the languages the caller has spoken, in order
+        self.recording_allowed = True
+        self.on_recording_declined: list[Callable[[], None]] = []
+        self.on_language: list[Callable[[str], None]] = []   # e.g. switch the voice
+        self.cart = Cart(menu)
+        self.stage = "greeting"
+        self.customer_name: str | None = None
+        self.order: dict | None = None
+        self.caller_words: list[str] = []
+        self.caller_done = False   # the caller's last words said they have finished ordering
+        self.ended = False
+        self._clock = clock
+        self._started = clock()
+        self._tz = ZoneInfo(menu.restaurant.timezone)
+        self._now = now or (lambda: datetime.now(self._tz))
+        self.store.create_call(self.id, channel=channel, engine=engine, phone=phone, language=language,
+                               started_at=self._now().isoformat(timespec="milliseconds"), demo=demo)
+        self._publish("call_started")
+
+    # ---- clock and publishing ------------------------------------------------------------------------------------
+
+    def ms(self) -> int:
+        return round((self._clock() - self._started) * 1000)
+
+    def snapshot(self) -> dict:
+        return {
+            "id": self.id, "phone": self.phone, "caller_name": self.customer_name, "channel": self.channel,
+            "engine": self.engine, "language": self.language, "languages": self.languages, "stage": self.stage,
+            "cart": self.cart.as_dict(), "elapsed_ms": self.ms(), "ended": self.ended,
+            "order": self.order["number"] if self.order else None,
+        }
+
+    @property
+    def spoken(self) -> list[str]:
+        return self.languages or [self.language]
+
+    def _publish(self, kind: str, **data) -> None:
+        self.events.publish(kind, call=self.snapshot(), **data)
+
+    def _save(self) -> None:
+        self.store.update_call(self.id, stage=self.stage, language=self.language, languages=",".join(self.spoken),
+                               cart=self.cart.as_dict(), caller_name=self.customer_name)
+
+    # ---- what was said -------------------------------------------------------------------------------------------
+
+    def greeting(self) -> str:
+        return self.menu.restaurant.greeting[self.language]
+
+    def caller_said(self, text: str, language: str | None = None) -> int:
+        if language and language != self.language:
+            self.set_language(language)
+        if (language or self.language) not in self.languages:
+            self.languages.append(language or self.language)
+        if self.stage == "greeting":
+            self.stage = "taking"
+        self.caller_words.append(f" {normalise(text)} ")
+        heard = self.caller_words[-1]
+        self.caller_done = heard.strip() in JUST_NO or any(phrase in heard for phrase in DONE_PHRASES)
+        turn = self.store.add_turn(self.id, self.ms(), "caller", text, language or self.language)
+        self._publish("turn", role="caller", text=text)
+        return turn
+
+    def agent_said(self, text: str) -> int:
+        turn = self.store.add_turn(self.id, self.ms(), "agent", text, self.language)
+        self._publish("turn", role="agent", text=text)
+        return turn
+
+    def agent_interrupted(self, turn_id: int | None, silence_ms: float, spoken_text: str | None = None) -> None:
+        """The caller talked over the agent; silence_ms is how long the agent's audio took to stop."""
+        if turn_id is not None:
+            self.store.mark_interrupted(turn_id, spoken_text)
+        self.store.add_interruption(self.id, self.ms(), silence_ms)
+        self._publish("interruption", silence_ms=silence_ms)
+
+    def record_reply(self, *, total_ms: float, transcribe_ms: float | None = None, model_ms: float | None = None,
+                     tool_ms: float | None = None, audio_ms: float | None = None) -> None:
+        """One reply's timing: from the caller going quiet to the agent's first audio, and where the time went."""
+        self.store.add_reply(self.id, self.ms(), total_ms=total_ms, transcribe_ms=transcribe_ms, model_ms=model_ms,
+                             tool_ms=tool_ms, audio_ms=audio_ms, engine=self.engine,
+                             at=self._now().isoformat(timespec="milliseconds"), demo=self.demo)
+        self._publish("reply", total_ms=total_ms, transcribe_ms=transcribe_ms, model_ms=model_ms, tool_ms=tool_ms,
+                      audio_ms=audio_ms)
+
+    # ---- tools ---------------------------------------------------------------------------------------------------
+
+    def run_tool(self, name: str, arguments: dict | None = None) -> dict:
+        """Run one tool call from the model. Always returns a result the model can act on; never raises."""
+        arguments = {k: v for k, v in (arguments or {}).items() if v is not None}
+        started = time.perf_counter()
+        at = self.ms()
+        try:
+            if name not in TOOL_NAMES:
+                raise CartError(f"There is no tool called {name}.")
+            result = getattr(self, f"_tool_{name}")(**arguments)
+            ok = True
+        except CartError as refused:
+            result, ok = {"error": str(refused)}, False
+        except TypeError as bad_arguments:
+            result, ok = {"error": f"Wrong arguments for {name}: {bad_arguments}"}, False
+        result["cart"] = self.cart.summary()
+        duration = (time.perf_counter() - started) * 1000
+        message = result.get("done") or result.get("say") or result.get("error") or ""
+        self.store.add_tool_call(self.id, at, name, arguments, ok, message, duration)
+        self._save()
+        self._publish("tool", name=name, arguments=arguments, ok=ok, result=message)
+        return result
+
+    def read_back_if_done(self) -> str | None:
+        """After the agent's turn: if the caller said they were done and the cart hasn't been read back, read it back
+        here, from the cart, and return the sentence the agent must say. A safety net for small models that read the
+        order back in their own words instead of calling read_back."""
+        if self.caller_done and self.cart.lines and self.cart.stage == "taking" and self.stage == "taking":
+            result = self.run_tool("read_back")
+            return result.get("say")
+        return None
+
+    def _after_change(self, done: str) -> dict:
+        if self.stage in ("greeting", "read_back"):
+            self.stage = "taking"
+        return {"done": done, "change": self.cart.change_record()}
+
+    def spoken_for(self, results: list[tuple[str, dict]]) -> str | None:
+        """The reply for one batch of tool calls, written by code, or None when the model has to answer (a tool
+        refused, a question was looked up, or nothing in the batch is speakable on its own)."""
+        if not results or any(name not in SPEAKABLE_TOOLS or "error" in result for name, result in results):
+            return None
+        records = [result["change"] for _, result in results if result.get("change")]
+        says = [result["say"] for _, result in results if result.get("say")]
+        # A read-back already names every dish, so the changes before it aren't said twice.
+        read_back = any(name == "read_back" for name, _ in results)
+        changes = [] if read_back else self.cart.spoken_changes(records, self.language)
+        if not changes and not says:
+            return None
+        return spoken_confirmation(changes, says, self.language)
+
+    def _tool_add_item(self, item: str, quantity: int = 1, size: str | None = None,
+                       modifiers: list[str] | None = None) -> dict:
+        return self._after_change(self.cart.add_item(item, quantity, size, modifiers))
+
+    def _tool_remove_item(self, item: str | None = None, line: int | None = None) -> dict:
+        return self._after_change(self.cart.remove_item(item, line))
+
+    def _tool_set_quantity(self, quantity: int, item: str | None = None, line: int | None = None) -> dict:
+        return self._after_change(self.cart.set_quantity(quantity, item, line))
+
+    def _tool_set_size(self, size: str, item: str | None = None, line: int | None = None) -> dict:
+        return self._after_change(self.cart.set_size(size, item, line))
+
+    def _tool_set_modifier(self, modifier: str, on: bool = True, item: str | None = None,
+                           line: int | None = None) -> dict:
+        return self._after_change(self.cart.set_modifier(modifier, on, item, line))
+
+    def _tool_read_back(self, again: bool = False) -> dict:
+        if self.cart.stage == "read_back" and self.caller_words and not again:
+            # Small models sometimes answer "yes, it's for Jen" with a second read-back of the same cart.
+            raise CartError("This exact cart was already read back. If the caller agreed, call confirm_order with "
+                            "their name now; if they asked to hear it again, call read_back with again=true.")
+        say = self.cart.read_back(self.language)
+        self.stage = "read_back"
+        return {"say": say, "subtotal": str(self.cart.subtotal)}
+
+    def _tool_confirm_order(self, customer_name: str) -> dict:
+        name = " ".join(customer_name.split())[:60]
+        if not name or set(normalise(name).split()) <= NOT_A_NAME or len(name.split()) > 4:
+            raise CartError(f"'{name}' isn't a name. Ask the caller which name the order is for.")
+        self.cart.confirm()
+        self.customer_name = name
+        pickup = self._now() + timedelta(minutes=self.menu.restaurant.pickup_minutes)
+        order, created = self.store.create_order(
+            call_id=self.id, idempotency_key=f"{self.id}:v{self.cart.version}", customer_name=name,
+            phone=self.phone, language=self.language, cart=self.cart.as_dict(),
+            read_back=self.cart.last_read_back, pickup_at=pickup.isoformat(timespec="minutes"),
+            created_at=self._now().isoformat(timespec="milliseconds"), demo=self.demo,
+        )
+        self.order = order
+        self.stage = "confirmed"
+        if created:
+            self.events.publish("order", order=order)
+        clock = f"{pickup.hour}:{pickup.minute:02d}"
+        number = order["number"]
+        if self.language == "de":
+            return {"say": f"Danke, {name}. Ihre Bestellung {number} ist um {clock} Uhr abholbereit. Bis gleich!"}
+        if self.language == "es":
+            return {"say": f"Listo, {name}. Su pedido {number} estará listo a las {clock}. ¡Gracias!"}
+        hour = pickup.hour % 12 or 12
+        when = f"{hour}:{pickup.minute:02d} {'pm' if pickup.hour >= 12 else 'am'}"
+        return {"say": f"Thanks, {name}. Order {number} will be ready at {when}. See you soon!"}
+
+    def _tool_menu_info(self, question: str) -> dict:
+        words = {w[:4] for w in normalise(question).split() if len(w) > 2} - STOPWORDS
+        words |= {SYNONYMS[w] for w in words if w in SYNONYMS}
+        facts = [f for f in self.menu.restaurant.facts[self.language]
+                 if words & {w[:4] for w in normalise(f).split() if len(w) > 2}]
+        item = self.menu.find_item(question)
+        if item:
+            money = self.menu.money
+            if item.sizes:
+                price = ", ".join(f"{self.menu.size_name(s, self.language)} {money(p, self.language)}"
+                                  for s, p in item.sizes.items())
+            else:
+                price = money(item.price, self.language)
+            options = ", ".join(self.menu.modifiers[m].names[self.language] for m in item.modifiers) or "none"
+            facts.insert(0, f"{item.names[self.language]}: {price}. Options: {options}.")
+        if not facts:
+            facts = [f"Menu: {self.menu.describe(self.language)}", *self.menu.restaurant.facts[self.language]]
+        return {"done": "\n".join(facts)}
+
+    def _tool_set_language(self, language: str) -> dict:
+        if language not in self.menu.restaurant.languages:
+            raise CartError(f"This line takes orders in {', '.join(self.menu.restaurant.languages)} only.")
+        self.set_language(language)
+        return {"done": f"Language is now {language}. Reply in it."}
+
+    def _tool_transfer_to_staff(self, reason: str) -> dict:
+        heard = " ".join(self.caller_words[-2:])
+        if not any(phrase in heard for phrase in STAFF_PHRASES):
+            raise CartError("The caller didn't ask for a person, catering, a complaint or an allergy question. If "
+                            "they are leaving, say goodbye; otherwise carry on with the order.")
+        self.stage = "staff"
+        self.store.update_call(self.id, staff_reason=reason[:200])
+        self._publish("staff", reason=reason)
+        # The demo has no staff phone to transfer to, so it promises a call back; a deployment would bridge the call
+        # to the restaurant's line here (Twilio <Dial>).
+        if self.language == "de":
+            return {"say": "Gern. Jemand aus dem Team ruft Sie in ein paar Minuten unter dieser Nummer zurück."}
+        if self.language == "es":
+            return {"say": "De acuerdo. Una persona del equipo le llamará a este número en unos minutos."}
+        return {"say": "Sure. A member of the team will call you back on this number in a few minutes."}
+
+    def _tool_decline_recording(self) -> dict:
+        """The caller doesn't want the call recorded: stop and discard the recording, keep taking the order."""
+        if self.recording_allowed:
+            self.recording_allowed = False
+            for stop in self.on_recording_declined:
+                stop()
+            self.store.update_call(self.id, recording=None)
+            self.store.add_turn(self.id, self.ms(), "system", "Caller declined the recording", self.language)
+        say = {"de": "In Ordnung, der Anruf wird nicht aufgezeichnet.", "es": "De acuerdo, la llamada no se graba.",
+               "en": "Of course, this call isn't being recorded."}
+        return {"say": say.get(self.language, say["en"])}
+
+    # ---- language and the end of the call ------------------------------------------------------------------------
+
+    def set_language(self, language: str) -> None:
+        if language == self.language:
+            return
+        first = not self.caller_words
+        self.language = language
+        if self.caller_words and language not in self.languages:
+            self.languages.append(language)
+        name = LANGUAGE_NAMES.get(language, language)
+        note = f"Caller answered in {name}" if first else f"Caller switched to {name}"
+        self.store.add_turn(self.id, self.ms(), "system", note, language)
+        for listener in self.on_language:
+            listener(language)
+        self._save()
+        self._publish("language", language=language)
+
+    def end(self) -> None:
+        if self.ended:
+            return
+        self.ended = True
+        if self.stage == "confirmed":
+            outcome = "ordered"
+        elif self.stage == "staff":
+            outcome = "staff"
+        else:
+            outcome = self.stage = "abandoned"
+        self.store.update_call(self.id, ended_at=self._now().isoformat(timespec="milliseconds"), outcome=outcome)
+        self._save()
+        self._publish("call_ended", outcome=outcome)

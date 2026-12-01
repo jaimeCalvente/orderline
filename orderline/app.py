@@ -1,0 +1,217 @@
+"""The web app: the service board, orders, call review, the menu, live updates, and (with the voice extra) the call
+endpoints for the browser test page and Twilio."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, StreamingResponse
+from pydantic import BaseModel
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from . import board as board_numbers
+from .config import Settings
+from .demo import LiveDemo, seed_service
+from .events import EventBus
+from .menu import load_menu
+from .store import ORDER_STATES, Store
+from .voice.routes import install_voice_routes
+
+STATIC = Path(__file__).resolve().parent / "static"
+PAGES = {"/": "board.html", "/orders": "orders.html", "/calls": "calls.html", "/menu": "menu.html",
+         "/test-call": "test-call.html"}
+
+
+class OrderState(BaseModel):
+    state: str
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or Settings()
+    menu = load_menu(settings.menu_path)
+    tz = ZoneInfo(menu.restaurant.timezone)
+    db_path = settings.data_dir / ("demo.db" if settings.demo else "orderline.db")
+    if settings.demo:
+        for suffix in ("", "-wal", "-shm"):
+            Path(f"{db_path}{suffix}").unlink(missing_ok=True)
+    store = Store(db_path)
+    events = EventBus()
+    live: dict = {}
+
+    if settings.demo:
+        # The demo always shows a lunch service: its clock starts at 12:40 today, restaurant time, and runs normally.
+        real_start = datetime.now(tz)
+        demo_start = real_start.replace(hour=12, minute=40, second=0, microsecond=0)
+
+        def now() -> datetime:
+            return demo_start + (datetime.now(tz) - real_start)
+    else:
+        def now() -> datetime:
+            return datetime.now(tz)
+
+    @contextlib.asynccontextmanager
+    async def lifespan(app: FastAPI):
+        demo = None
+        if settings.demo:
+            await seed_service(store, menu, events, now=now(), minutes=100)  # from 11:00, when the restaurant opens
+            demo = LiveDemo(store, menu, events, live, now=now)
+            demo.start()
+        yield
+        if demo:
+            await demo.stop()
+        store.close()
+
+    app = FastAPI(title="Orderline", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.settings, app.state.store, app.state.menu, app.state.events, app.state.live = (
+        settings, store, menu, events, live)
+    app.state.now = now
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(settings.allowed_hosts), www_redirect=False)
+
+    @app.middleware("http")
+    async def headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "same-origin"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Permissions-Policy"] = "camera=(), geolocation=(), microphone=(self)"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; "
+            "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        )
+        if request.url.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    def service_start() -> str:
+        """Today's service starts at the local midnight; the board counts from there."""
+        today = now().replace(hour=0, minute=0, second=0, microsecond=0)
+        return today.isoformat(timespec="milliseconds")
+
+    # ---- pages ---------------------------------------------------------------------------------------------------
+
+    for route, page in PAGES.items():
+        app.add_api_route(route, lambda page=page: FileResponse(STATIC / page), methods=["GET"], include_in_schema=False)
+
+    @app.get("/calls/{call_id}", include_in_schema=False)
+    def call_page(call_id: str):
+        return FileResponse(STATIC / "call.html")
+
+    @app.get("/static/{path:path}", include_in_schema=False)
+    def static(path: str):
+        target = (STATIC / path).resolve()
+        if STATIC not in target.parents or not target.is_file():
+            raise HTTPException(404)
+        cache = "public, max-age=31536000, immutable" if path.startswith("fonts/") else "no-cache"
+        return FileResponse(target, headers={"Cache-Control": cache})
+
+    @app.get("/health")
+    def health():
+        return {"ok": True, "demo": settings.demo, "live_calls": len(live)}
+
+    # ---- data ----------------------------------------------------------------------------------------------------
+
+    @app.get("/api/board")
+    def api_board():
+        data = board_numbers.board(store, list(live.values()), since=service_start(), target_ms=settings.target_ms,
+                                   timezone=tz)
+        restaurant = {"name": menu.restaurant.name, "city": menu.restaurant.city,
+                      "currency": menu.locale.currency, "languages": menu.languages}
+        return {**data, "restaurant": restaurant,
+                "now": now().isoformat(timespec="seconds"), "demo": settings.demo, "engine": engine_info()}
+
+    def engine_info() -> dict:
+        if settings.engine == "realtime":
+            return {"kind": "realtime", "label": "OpenAI Realtime", "detail": settings.openai_realtime_model,
+                    "local_audio": False}
+        return {"kind": "local", "label": "Self-hosted engine",
+                "detail": f"faster-whisper {settings.whisper_model}, {settings.ollama_model}, Kokoro and Piper",
+                "local_audio": True}
+
+    @app.get("/api/calls")
+    def api_calls():
+        rows = store.calls(since=service_start(), limit=300)
+        orders = {o["call_id"]: o for o in store.orders(since=service_start(), limit=1000)}
+        out = []
+        for row in rows:
+            order = orders.get(row["id"])
+            out.append({k: row[k] for k in ("id", "started_at", "ended_at", "phone", "caller_name", "language", "channel",
+                                            "languages", "stage", "outcome", "staff_reason", "demo", "engine")}
+                       | {"live": row["id"] in live, "order": order and order["number"],
+                          "subtotal": order and order["subtotal"], "items": row["cart"].get("items", 0)})
+        return out
+
+    @app.get("/api/calls/{call_id}")
+    def api_call(call_id: str):
+        row = store.call(call_id)
+        if not row:
+            raise HTTPException(404, "No such call")
+        session = live.get(call_id)
+        return {"call": row, "live": session.snapshot() if session else None, "timeline": store.timeline(call_id),
+                "order": store.order_for_call(call_id), "target_ms": settings.target_ms}
+
+    @app.get("/api/calls/{call_id}/recording")
+    def api_recording(call_id: str):
+        row = store.call(call_id)
+        if not row or not row["recording"]:
+            raise HTTPException(404, "No recording for this call")
+        path = settings.data_dir / "recordings" / Path(row["recording"]).name
+        if not path.is_file():
+            raise HTTPException(404, "Recording file missing")
+        return FileResponse(path, media_type="audio/wav")
+
+    @app.get("/api/orders")
+    def api_orders():
+        return store.orders(since=(now() - timedelta(hours=12)).isoformat(timespec="milliseconds"), limit=300)
+
+    @app.post("/api/orders/{number}/state")
+    def api_order_state(number: int, body: OrderState):
+        if body.state not in ORDER_STATES:
+            raise HTTPException(422, f"State must be one of {', '.join(ORDER_STATES)}")
+        order = store.set_order_state(number, body.state)
+        if not order:
+            raise HTTPException(404, "No such order")
+        events.publish("order", order=order)
+        return order
+
+    @app.get("/api/menu")
+    def api_menu():
+        return {
+            "restaurant": {"name": menu.restaurant.name, "city": menu.restaurant.city,
+                           "address": menu.restaurant.address, "facts": menu.restaurant.facts["en"],
+                           "pickup_minutes": menu.restaurant.pickup_minutes, "currency": menu.locale.currency,
+                           "languages": menu.languages},
+            "items": [{"id": i.id, "category": i.category, "names": i.names, "price": i.price and str(i.price),
+                       "sizes": {k: str(v) for k, v in i.sizes.items()},
+                       "modifiers": [{"name": menu.modifiers[m].names["en"], "price": str(menu.modifiers[m].price)}
+                                     for m in i.modifiers]} for i in menu.items.values()],
+        }
+
+    @app.get("/api/events")
+    async def api_events(request: Request):
+        async def stream():
+            yield "retry: 3000\n\n"
+            queue = events.open()
+            try:
+                while not await request.is_disconnected():
+                    try:
+                        message = await asyncio.wait_for(queue.get(), timeout=15)
+                    except TimeoutError:
+                        yield ": keep-alive\n\n"
+                        continue
+                    yield events.sse(message)
+            finally:
+                events.close(queue)
+
+        return StreamingResponse(stream(), media_type="text/event-stream", headers={"X-Accel-Buffering": "no"})
+
+    install_voice_routes(app)
+    return app
+
+
+def app_from_env() -> FastAPI:
+    return create_app(Settings.from_env())

@@ -1,0 +1,17 @@
+# Local demo: the Orderline service board on http://127.0.0.1:8170 with a simulated lunch service.
+# Run: docker compose up --build
+name: orderline
+services:
+  orderline:
+    build: .
+    environment:
+      ORDERLINE_DATA_DIR: /data
+      ORDERLINE_DEMO: "${ORDERLINE_DEMO:-1}"
+      ORDERLINE_ALLOWED_HOSTS: "127.0.0.1,localhost"
+      OLLAMA_URL: "${OLLAMA_URL:-http://host.docker.internal:11434}"
+    ports:
+      - "127.0.0.1:${ORDERLINE_PORT:-8170}:8170"
+    volumes:
+      - orderline-data:/data
+volumes:
+  orderline-data:

@@ -1,0 +1,23 @@
+id: lucia-salsa-question
+language: en
+phone: "+493023125133"
+turns:
+  - caller: "Which salsa is the spicy one?"
+    agent:
+      tools: [[menu_info, {question: which salsa is spicy}]]
+      say: "The roja is hot, and the habanero is very hot. The verde is medium."
+  - caller: "Great. Three mushroom tacos with extra salsa, please."
+    agent:
+      tools: [[add_item, {item: mushroom taco, quantity: 3, modifiers: [extra salsa]}]]
+      say: "Three mushroom tacos with extra salsa. Anything else?"
+  - caller: "No, that's it."
+    agent:
+      tools: [[read_back, {}]]
+  - caller: "Yes. Lucía."
+    agent:
+      tools: [[confirm_order, {customer_name: Lucía}]]
+expect:
+  outcome: ordered
+  subtotal: "10.50"
+  lines:
+    - {item: mushroom-taco, quantity: 3, modifiers: [extra-salsa]}

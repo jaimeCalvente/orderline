@@ -1,0 +1,25 @@
+id: jen-simple-english
+language: en
+phone: "+493023125121"
+turns:
+  - caller: "Hi, can I get two chicken tacos and a chicken quesadilla with guac?"
+    agent:
+      tools:
+        - [add_item, {item: chicken taco, quantity: 2}]
+        - [add_item, {item: chicken quesadilla, modifiers: [add guacamole]}]
+      say: "Two chicken tacos and a chicken quesadilla with guacamole. Anything to drink?"
+  - caller: "A regular jamaica, please. That's all."
+    agent:
+      tools:
+        - [add_item, {item: agua de jamaica, size: regular}]
+        - [read_back, {}]
+  - caller: "Yep. Name's Jen."
+    agent:
+      tools: [[confirm_order, {customer_name: Jen}]]
+expect:
+  outcome: ordered
+  subtotal: "20.50"
+  lines:
+    - {item: chicken-taco, quantity: 2}
+    - {item: chicken-quesadilla, quantity: 1, modifiers: [add-guacamole]}
+    - {item: agua-de-jamaica, quantity: 1, size: regular}

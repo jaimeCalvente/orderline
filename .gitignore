@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Runtime state (database, recordings and downloaded voice models live in data/)
+data/
+*.db
+*.db-shm
+*.db-wal
+*.log
+
+# Local settings
+.env
+!.env.example
