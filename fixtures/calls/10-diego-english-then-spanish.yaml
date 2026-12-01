@@ -1,0 +1,29 @@
+id: diego-english-then-spanish
+language: en
+phone: "+493023125187"
+turns:
+  - caller: "Hey, one chicken quesadilla with guacamole."
+    agent:
+      tools: [[add_item, {item: chicken quesadilla, modifiers: [add guacamole]}]]
+      say: "One chicken quesadilla with guacamole. Anything else?"
+  - caller: "¿Puedo seguir en español? Dos tacos de pollo sin cebolla, por favor."
+    agent:
+      tools:
+        - [set_language, {language: es}]
+        - [add_item, {item: taco de pollo, quantity: 2, modifiers: [sin cebolla]}]
+      say: "Claro. Dos tacos de pollo sin cebolla. ¿Algo más?"
+  - caller: "Y una horchata normal. Es todo."
+    agent:
+      tools:
+        - [add_item, {item: horchata, size: normal}]
+        - [read_back, {}]
+  - caller: "Sí. Diego."
+    agent:
+      tools: [[confirm_order, {customer_name: Diego}]]
+expect:
+  outcome: ordered
+  subtotal: "20.75"
+  lines:
+    - {item: chicken-quesadilla, quantity: 1, modifiers: [add-guacamole]}
+    - {item: chicken-taco, quantity: 2, modifiers: [no-onion]}
+    - {item: horchata, quantity: 1, size: regular}

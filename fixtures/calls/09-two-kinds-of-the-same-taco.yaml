@@ -1,0 +1,26 @@
+id: two-kinds-of-the-same-taco
+language: en
+phone: "+493023125104"
+turns:
+  - caller: "Two al pastor tacos, and two more al pastor with no cilantro."
+    agent:
+      tools:
+        - [add_item, {item: al pastor taco, quantity: 2}]
+        - [add_item, {item: al pastor taco, quantity: 2, modifiers: [no cilantro]}]
+      say: "Two al pastor tacos, and two with no cilantro. Anything else?"
+  - caller: "Add cheese to the ones without cilantro."
+    agent:
+      tools: [[set_modifier, {line: 2, modifier: add cheese}]]
+      say: "Added cheese to the two with no cilantro. Anything else?"
+  - caller: "Nope."
+    agent:
+      tools: [[read_back, {}]]
+  - caller: "Correct. Priya."
+    agent:
+      tools: [[confirm_order, {customer_name: Priya}]]
+expect:
+  outcome: ordered
+  subtotal: "16.50"
+  lines:
+    - {item: al-pastor-taco, quantity: 2}
+    - {item: al-pastor-taco, quantity: 2, modifiers: [add-cheese, no-cilantro]}

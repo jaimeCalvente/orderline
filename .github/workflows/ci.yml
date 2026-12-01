@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: '0.13.7'
+          python-version: '3.14'
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run pytest -q
+      # Fails if any scripted call no longer produces its expected cart, outcome and single order.
+      - run: uv run python -m orderline.evaluate --engine scripted
+
+  voice-imports:
+    # The voice pipeline needs speech models to run, but its code must at least import against the pinned Pipecat.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: '0.13.7'
+          python-version: '3.14'
+          enable-cache: true
+      - run: uv sync --locked --extra voice
+      - run: uv run python -c "import orderline.voice.pipeline, orderline.voice.routes; print('voice imports ok')"
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t orderline .

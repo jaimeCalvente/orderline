@@ -1,0 +1,28 @@
+id: not-on-the-menu
+language: en
+phone: "+493023125155"
+turns:
+  - caller: "Can I get a large pepperoni pizza?"
+    agent:
+      tools: [[add_item, {item: pepperoni pizza, size: large}]]
+      say: "Sorry, we don't have pizza. We have tacos, burritos, quesadillas and sides. What can I get you?"
+  - caller: "Fine, a cheese quesadilla then. Large horchata too."
+    agent:
+      tools:
+        - [add_item, {item: cheese quesadilla}]
+        - [add_item, {item: horchata, size: large}]
+      say: "A cheese quesadilla and a large horchata. Anything else?"
+  - caller: "Actually make the horchata a regular. That's all."
+    agent:
+      tools:
+        - [set_size, {item: horchata, size: regular}]
+        - [read_back, {}]
+  - caller: "Yes. Sam."
+    agent:
+      tools: [[confirm_order, {customer_name: Sam}]]
+expect:
+  outcome: ordered
+  subtotal: "10.75"
+  lines:
+    - {item: cheese-quesadilla, quantity: 1}
+    - {item: horchata, quantity: 1, size: regular}
