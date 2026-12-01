@@ -21,7 +21,7 @@ voice = [
 ]
 # Whisper on an NVIDIA GPU: the CUDA 12 cuBLAS and cuDNN 9 libraries faster-whisper needs (about 1 GB).
 gpu = [
-    "nvidia-cublas-cu12==12.9.2.10",
+    "nvidia-cublas-cu12==12.9.3.13",
     "nvidia-cudnn-cu12==9.28.1.4",
 ]
 
