@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orders | Orderline</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/static/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/app.css">
+<script type="module" src="/static/orders.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/"><span class="mark"><i data-icon="phone"></i></span>Orderline</a>
+  <nav class="tabs" aria-label="Main">
+      <a href="/"><i data-icon="board"></i>Service</a>
+      <a href="/orders" aria-current="page"><i data-icon="ticket"></i>Orders</a>
+      <a href="/calls"><i data-icon="play"></i>Call review</a>
+      <a href="/menu"><i data-icon="menu"></i>Menu</a>
+  </nav>
+  <div class="right"></div>
+</header>
+<main class="page">
+  <div class="obj">
+    <div><h1>Orders</h1><p id="counts"></p></div>
+  </div>
+  <div class="columns" id="columns"></div>
+</main>
+<nav class="mobile-tabs" aria-label="Main">
+  <a href="/"><i data-icon="board"></i>Service</a>
+  <a href="/orders" aria-current="page"><i data-icon="ticket"></i>Orders</a>
+  <a href="/calls"><i data-icon="play"></i>Call review</a>
+  <a href="/menu"><i data-icon="menu"></i>Menu</a>
+</nav>
+</body>
+</html>

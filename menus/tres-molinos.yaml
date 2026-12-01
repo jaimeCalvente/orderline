@@ -1,0 +1,199 @@
+# Tres Molinos Taquería, Berlin-Kreuzberg: a fictional restaurant for the Orderline demo.
+# Prices are in euros and include VAT. Every item, option and size has a name in each language the phone line takes;
+# "aliases" are other ways callers say it. Modifiers list what the kitchen can actually do to that item.
+# Grammar helpers for the read-back: "gender" (Spanish m/f, German m/f/n, or p for a plural-only name such as
+# "Nachos mit Salsa") and "plural" where the regular rule gets it wrong.
+restaurant:
+  name: Tres Molinos Taquería
+  city: Berlin
+  address: Molinostraße 14, 10999 Berlin-Kreuzberg
+  timezone: Europe/Berlin
+  pickup_minutes: 20
+  languages: [de, en, es]   # the first is the greeting language
+  greeting:
+    de: "Tres Molinos, hallo! Dieser Anruf wird aufgezeichnet, damit wir Ihre Bestellung prüfen können; wenn Sie das nicht möchten, sagen Sie es einfach. Was darf es sein?"
+    en: "Thanks for calling Tres Molinos. This call is recorded so we can check your order; if you'd rather it wasn't, just say so. What can we get you?"
+    es: "Gracias por llamar a Tres Molinos. Esta llamada se graba para revisar su pedido; si prefiere que no, dígalo. ¿Qué le preparamos?"
+  facts:
+    de:
+      - "Geöffnet Dienstag bis Sonntag, 11 bis 21 Uhr. Montags geschlossen."
+      - "Telefonbestellungen sind nur zum Abholen, in der Molinostraße 14 in Kreuzberg."
+      - "Salsas: Verde ist mittelscharf, Roja ist scharf und die Habanero-Salsa ist sehr scharf. Salsas sind kostenlos."
+      - "Tacos haben Maistortillas, Burritos und Quesadillas Weizentortillas. Maistortillas sind glutenfrei."
+      - "Catering für mehr als 15 Personen übernimmt jemand aus dem Team."
+      - "Alle Preise inklusive Mehrwertsteuer."
+    en:
+      - "Open Tuesday to Sunday, 11:00 to 21:00. Closed on Mondays."
+      - "Phone orders are for pickup only, at Molinostraße 14 in Kreuzberg."
+      - "Salsas: verde is medium, roja is hot, and the habanero salsa is very hot. Salsas are free."
+      - "Tortillas are corn for tacos and flour for burritos and quesadillas. Corn tortillas are gluten free."
+      - "Catering for more than 15 people needs a staff member."
+      - "All prices include VAT."
+    es:
+      - "Abrimos de martes a domingo, de 11:00 a 21:00. Los lunes cerramos."
+      - "Los pedidos por teléfono son para recoger, en Molinostraße 14, en Kreuzberg."
+      - "Salsas: la verde es media, la roja es picante y la de habanero es muy picante. Las salsas no se cobran."
+      - "Las tortillas son de maíz para los tacos y de harina para burritos y quesadillas. Las de maíz no llevan gluten."
+      - "Los pedidos de catering para más de 15 personas los atiende una persona del equipo."
+      - "Todos los precios incluyen el IVA."
+
+locale:
+  currency: EUR
+  prices_include_tax: true
+  phone_country: "+49"
+  money: {de: "{amount} Euro", en: "€{amount}", es: "{amount} euros"}
+  decimal: {de: ",", en: ".", es: ","}
+
+modifiers:
+  no-onion:
+    names: {de: "Ohne Zwiebeln", en: "No onion", es: "Sin cebolla"}
+    say: {de: "ohne Zwiebeln", en: "with no onion", es: "sin cebolla"}
+    aliases: ["without onion", "no onions", "sin cebolla", "ohne zwiebel", "keine zwiebeln"]
+  no-cilantro:
+    names: {de: "Ohne Koriander", en: "No cilantro", es: "Sin cilantro"}
+    say: {de: "ohne Koriander", en: "with no cilantro", es: "sin cilantro"}
+    aliases: ["without cilantro", "no coriander", "kein koriander"]
+  extra-salsa:
+    names: {de: "Extra Salsa", en: "Extra salsa", es: "Salsa extra"}
+    say: {de: "mit extra Salsa", en: "with extra salsa", es: "con salsa extra"}
+    aliases: ["more salsa", "más salsa", "mehr salsa", "mit extra salsa"]
+  add-cheese:
+    names: {de: "Mit Käse", en: "Add cheese", es: "Con queso"}
+    say: {de: "mit Käse", en: "with cheese", es: "con queso"}
+    price: "0.75"
+    aliases: ["with cheese", "extra cheese", "con queso", "mit kase", "extra kase"]
+  add-guacamole:
+    names: {de: "Mit Guacamole", en: "Add guacamole", es: "Con guacamole"}
+    say: {de: "mit Guacamole", en: "with guacamole", es: "con guacamole"}
+    price: "1.50"
+    aliases: ["with guacamole", "with guac", "add guac", "con guacamole", "mit guac", "extra guacamole"]
+  no-beans:
+    names: {de: "Ohne Bohnen", en: "No beans", es: "Sin frijoles"}
+    say: {de: "ohne Bohnen", en: "with no beans", es: "sin frijoles"}
+    aliases: ["without beans", "sin frijoles", "keine bohnen"]
+  bowl:
+    names: {de: "Als Bowl", en: "As a bowl", es: "En bowl"}
+    say: {de: "als Bowl", en: "as a bowl", es: "en bowl"}
+    aliases: ["make it a bowl", "no tortilla", "en bol", "sin tortilla", "ohne tortilla", "als bowl"]
+  no-chili:
+    names: {de: "Ohne Chili", en: "No chili powder", es: "Sin chile"}
+    say: {de: "ohne Chili", en: "with no chili powder", es: "sin chile"}
+    aliases: ["no chile", "not spicy", "sin chile", "sin picante", "nicht scharf", "kein chili"]
+  no-ice:
+    names: {de: "Ohne Eis", en: "No ice", es: "Sin hielo"}
+    say: {de: "ohne Eis", en: "with no ice", es: "sin hielo"}
+    aliases: ["without ice", "sin hielo", "kein eis"]
+
+items:
+  - id: al-pastor-taco
+    category: tacos
+    names: {de: "Taco al Pastor", en: "Al pastor taco", es: "Taco al pastor"}
+    gender: {de: m}
+    aliases: ["pastor taco", "al pastor", "tacos al pastor", "taco de pastor", "pastor"]
+    price: "3.75"
+    modifiers: [no-onion, no-cilantro, extra-salsa, add-cheese]
+  - id: chicken-taco
+    category: tacos
+    names: {de: "Hähnchen-Taco", en: "Chicken taco", es: "Taco de pollo"}
+    gender: {de: m}
+    aliases: ["pollo taco", "tacos de pollo", "chicken tacos", "hahnchen taco", "taco mit hahnchen", "hühnchen taco"]
+    price: "3.50"
+    modifiers: [no-onion, no-cilantro, extra-salsa, add-cheese]
+  - id: carnitas-taco
+    category: tacos
+    names: {de: "Carnitas-Taco", en: "Carnitas taco", es: "Taco de carnitas"}
+    gender: {de: m}
+    aliases: ["pork taco", "tacos de carnitas", "schwein taco", "taco mit carnitas"]
+    price: "3.75"
+    modifiers: [no-onion, no-cilantro, extra-salsa, add-cheese]
+  - id: mushroom-taco
+    category: tacos
+    names: {de: "Pilz-Taco", en: "Mushroom taco", es: "Taco de hongos"}
+    gender: {de: m}
+    aliases: ["veggie taco", "vegetarian taco", "taco vegetariano", "taco de champiñones", "vegetarischer taco",
+              "champignon taco"]
+    price: "3.50"
+    modifiers: [no-onion, no-cilantro, extra-salsa, add-cheese]
+  - id: carnitas-burrito
+    category: burritos
+    names: {de: "Carnitas-Burrito", en: "Carnitas burrito", es: "Burrito de carnitas"}
+    gender: {de: m}
+    aliases: ["pork burrito", "burrito mit carnitas"]
+    price: "11.50"
+    modifiers: [no-onion, no-cilantro, no-beans, add-guacamole, add-cheese, bowl]
+  - id: chicken-burrito
+    category: burritos
+    names: {de: "Hähnchen-Burrito", en: "Chicken burrito", es: "Burrito de pollo"}
+    gender: {de: m}
+    aliases: ["pollo burrito", "hahnchen burrito", "burrito mit hahnchen", "hühnchen burrito"]
+    price: "10.75"
+    modifiers: [no-onion, no-cilantro, no-beans, add-guacamole, add-cheese, bowl]
+  - id: chicken-quesadilla
+    category: quesadillas
+    names: {de: "Hähnchen-Quesadilla", en: "Chicken quesadilla", es: "Quesadilla de pollo"}
+    gender: {de: f, es: f}
+    aliases: ["pollo quesadilla", "hahnchen quesadilla", "quesadilla mit hahnchen"]
+    price: "9.00"
+    modifiers: [no-onion, add-guacamole, extra-salsa]
+  - id: cheese-quesadilla
+    category: quesadillas
+    names: {de: "Käse-Quesadilla", en: "Cheese quesadilla", es: "Quesadilla de queso"}
+    gender: {de: f, es: f}
+    aliases: ["plain quesadilla", "quesadilla sencilla", "kase quesadilla", "quesadilla mit kase"]
+    price: "7.50"
+    modifiers: [add-guacamole, extra-salsa]
+  - id: elote
+    category: sides
+    names: {de: "Elote", en: "Elote", es: "Elote"}
+    gender: {de: m}
+    aliases: ["street corn", "corn on the cob", "elotes", "maiskolben", "mais"]
+    price: "4.50"
+    modifiers: [no-chili, add-cheese]
+  - id: chips-and-salsa
+    category: sides
+    names: {de: "Nachos mit Salsa", en: "Chips and salsa", es: "Totopos con salsa"}
+    gender: {de: p, en: p, es: p}
+    plural: {de: "Nachos mit Salsa", en: "chips and salsa", es: "totopos con salsa"}
+    aliases: ["chips", "chips & salsa", "totopos", "nachos"]
+    price: "3.95"
+    modifiers: []
+  - id: chips-and-guacamole
+    category: sides
+    names: {de: "Nachos mit Guacamole", en: "Chips and guacamole", es: "Totopos con guacamole"}
+    gender: {de: p, en: p, es: p}
+    plural: {de: "Nachos mit Guacamole", en: "chips and guacamole", es: "totopos con guacamole"}
+    aliases: ["chips and guac", "chips & guac", "guacamole", "nachos mit guac"]
+    price: "6.50"
+    modifiers: []
+  - id: horchata
+    category: drinks
+    names: {de: "Horchata", en: "Horchata", es: "Horchata"}
+    gender: {de: f, es: f}
+    aliases: ["horchatas", "rice drink", "reisgetrank"]
+    sizes: {regular: "3.25", large: "4.25"}
+    modifiers: [no-ice]
+  - id: agua-de-jamaica
+    category: drinks
+    names: {de: "Agua de Jamaica", en: "Agua de jamaica", es: "Agua de jamaica"}
+    gender: {de: n, es: m}   # "un agua", like "el agua"
+    plural: {de: "Agua de Jamaica", en: "aguas de jamaica", es: "aguas de jamaica"}
+    aliases: ["jamaica", "hibiscus", "hibiscus water", "hibiscus drink", "hibiskus", "hibiskus tee"]
+    sizes: {regular: "3.00", large: "3.75"}
+    modifiers: [no-ice]
+  - id: mexican-coke
+    category: drinks
+    names: {de: "Mexikanische Cola", en: "Mexican Coke", es: "Coca-Cola mexicana"}
+    gender: {de: f, es: f}
+    plural: {de: "Mexikanische Colas", en: "Mexican Cokes", es: "Coca-Colas mexicanas"}
+    proper_name: true
+    aliases: ["coke", "coca cola", "coca", "coca-cola", "cola", "mexikanische cola", "mexican cola"]
+    price: "3.50"
+    modifiers: []
+
+sizes:
+  regular:
+    names: {de: "normal", en: "regular", es: "normal"}
+    aliases: ["small", "medium", "normal", "chica", "mediana", "regular", "klein", "mittel", "normale"]
+  large:
+    names: {de: "groß", en: "large", es: "grande"}
+    aliases: ["big", "grande", "large", "big one", "groß", "grosse", "große", "großes", "großer"]

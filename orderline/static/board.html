@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Service | Orderline</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/static/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/app.css">
+<script type="module" src="/static/board.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/"><span class="mark"><i data-icon="phone"></i></span>Orderline</a>
+  <nav class="tabs" aria-label="Main">
+      <a href="/" aria-current="page"><i data-icon="board"></i>Service</a>
+      <a href="/orders"><i data-icon="ticket"></i>Orders</a>
+      <a href="/calls"><i data-icon="play"></i>Call review</a>
+      <a href="/menu"><i data-icon="menu"></i>Menu</a>
+  </nav>
+  <div class="right"></div>
+</header>
+<main class="page" id="board" aria-busy="true">
+  <div class="obj">
+    <div>
+      <h1 id="title">Today's service</h1>
+      <p id="counts"></p>
+    </div>
+    <div class="acts">
+      <a class="btn" href="/test-call"><i data-icon="mic"></i>Place a test call</a>
+      <a class="btn primary" href="/orders"><i data-icon="ticket"></i>Kitchen queue</a>
+    </div>
+  </div>
+  <section class="panel sig" aria-label="Reply time today">
+    <div class="facts">
+      <div><small>Median reply time today</small><div class="headline num" id="p50">&nbsp;</div></div>
+      <p id="sentence"></p>
+      <div class="split">
+        <small>Where a typical reply's time goes</small>
+        <div class="bar" id="split-bar"></div>
+        <ul class="num" id="split-list"></ul>
+      </div>
+      <div class="pair">
+        <div><small>Interruptions</small><b class="num" id="barge-count">0</b><small id="barge-ms"></small></div>
+        <div><small>Orders read back before sending</small><b class="num" id="readbacks">0</b><small>the kitchen gets the cart that was read back</small></div>
+      </div>
+    </div>
+    <div class="chart">
+      <h2>Every reply today <small id="chart-note"></small></h2>
+      <div id="plot"></div>
+      <div class="keyrow" id="key"></div>
+    </div>
+  </section>
+  <div class="lower">
+    <section aria-label="On the line">
+      <div class="sec-h"><h2>On the line</h2><span class="live" id="live-count"></span></div>
+      <div class="tickets" id="tickets"></div>
+    </section>
+    <section aria-label="Kitchen queue">
+      <div class="sec-h"><h2>Kitchen queue</h2><span>newest first</span></div>
+      <div class="panel">
+        <div class="queue" id="queue"></div>
+        <div class="q-foot"><span>Each order is sent once, with its own key.</span><a href="/orders">All orders</a></div>
+      </div>
+    </section>
+  </div>
+</main>
+<nav class="mobile-tabs" aria-label="Main">
+  <a href="/" aria-current="page"><i data-icon="board"></i>Service</a>
+  <a href="/orders"><i data-icon="ticket"></i>Orders</a>
+  <a href="/calls"><i data-icon="play"></i>Call review</a>
+  <a href="/menu"><i data-icon="menu"></i>Menu</a>
+</nav>
+</body>
+</html>

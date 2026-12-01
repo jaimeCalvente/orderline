@@ -1,0 +1,29 @@
+id: jonas-german-changes
+language: de
+phone: "+493023125224"
+turns:
+  - caller: "Drei Carnitas-Tacos ohne Zwiebeln und einen Hähnchen-Burrito mit Guacamole, bitte."
+    agent:
+      tools:
+        - [add_item, {item: Carnitas-Taco, quantity: 3, modifiers: [ohne Zwiebeln]}]
+        - [add_item, {item: Hähnchen-Burrito, modifiers: [mit Guacamole]}]
+      say: "Drei Carnitas-Tacos ohne Zwiebeln und ein Hähnchen-Burrito mit Guacamole. Noch etwas?"
+      cut_after: "Hähnchen-Burrito"
+  - caller: "Ach, mach doch vier Tacos. Und den Burrito bitte als Bowl."
+    agent:
+      tools:
+        - [set_quantity, {item: Carnitas-Taco, quantity: 4}]
+        - [set_modifier, {item: Hähnchen-Burrito, modifier: als Bowl}]
+      say: "Vier Carnitas-Tacos, und der Burrito kommt als Bowl. Noch etwas?"
+  - caller: "Nein, das ist alles."
+    agent:
+      tools: [[read_back, {}]]
+  - caller: "Passt. Jonas."
+    agent:
+      tools: [[confirm_order, {customer_name: Jonas}]]
+expect:
+  outcome: ordered
+  subtotal: "27.25"
+  lines:
+    - {item: carnitas-taco, quantity: 4, modifiers: [no-onion]}
+    - {item: chicken-burrito, quantity: 1, modifiers: [add-guacamole, bowl]}

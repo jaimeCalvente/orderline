@@ -1,0 +1,14 @@
+id: german-catering
+language: de
+phone: "+493023125236"
+turns:
+  - caller: "Guten Tag, machen Sie auch Catering? Wir sind ungefähr dreißig Leute."
+    agent:
+      tools: [[menu_info, {question: Catering für dreißig Leute}]]
+      say: "Ja, Catering für mehr als fünfzehn Personen übernimmt jemand aus dem Team. Soll ich Sie zurückrufen lassen?"
+  - caller: "Ja, bitte, ich würde gern mit jemandem sprechen."
+    agent:
+      tools: [[transfer_to_staff, {reason: "Catering für etwa 30 Personen"}]]
+expect:
+  outcome: staff
+  lines: []

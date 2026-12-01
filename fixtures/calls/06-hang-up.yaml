@@ -1,0 +1,14 @@
+id: hang-up
+language: en
+phone: "+493023125114"
+turns:
+  - caller: "Uh, how late are you open?"
+    agent:
+      tools: [[menu_info, {question: opening hours}]]
+      say: "We're open Tuesday to Sunday, eleven to nine. Would you like to order for pickup?"
+  - caller: "Maybe later, thanks."
+    agent:
+      say: "No problem. Thanks for calling Tres Molinos!"
+expect:
+  outcome: abandoned
+  lines: []

@@ -1,0 +1,22 @@
+id: anna-declines-recording
+language: de
+phone: "+493023125248"
+turns:
+  - caller: "Bitte nehmen Sie das Gespräch nicht auf. Ich möchte eine Käse-Quesadilla."
+    agent:
+      tools:
+        - [decline_recording, {}]
+        - [add_item, {item: Käse-Quesadilla}]
+      say: "In Ordnung, der Anruf wird nicht aufgezeichnet. Eine Käse-Quesadilla. Noch etwas?"
+  - caller: "Nein, danke. Das war's."
+    agent:
+      tools: [[read_back, {}]]
+  - caller: "Ja. Anna."
+    agent:
+      tools: [[confirm_order, {customer_name: Anna}]]
+expect:
+  outcome: ordered
+  recording: declined
+  subtotal: "7.50"
+  lines:
+    - {item: cheese-quesadilla, quantity: 1}

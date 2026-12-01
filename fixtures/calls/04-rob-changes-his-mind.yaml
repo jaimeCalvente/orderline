@@ -1,0 +1,38 @@
+id: rob-changes-his-mind
+language: en
+phone: "+493023125190"
+turns:
+  - caller: "Okay so, four carnitas tacos, two elotes, and three Mexican Cokes."
+    agent:
+      tools:
+        - [add_item, {item: carnitas taco, quantity: 4}]
+        - [add_item, {item: elote, quantity: 2}]
+        - [add_item, {item: mexican coke, quantity: 3}]
+      say: "Four carnitas tacos, two elotes and three Mexican Cokes. Anything else?"
+  - caller: "Actually drop one of the Cokes, and no chili on the elotes."
+    agent:
+      tools:
+        - [set_quantity, {item: mexican coke, quantity: 2}]
+        - [set_modifier, {item: elote, modifier: no chili}]
+      say: "Two Mexican Cokes, and the elotes with no chili powder. Anything else?"
+  - caller: "Oh and a chicken burrito as a bowl. That's everything."
+    agent:
+      tools:
+        - [add_item, {item: chicken burrito, modifiers: [bowl]}]
+        - [read_back, {}]
+  - caller: "Wait, make it three carnitas tacos, not four."
+    agent:
+      tools:
+        - [set_quantity, {item: carnitas taco, quantity: 3}]
+        - [read_back, {}]
+  - caller: "Perfect. Rob."
+    agent:
+      tools: [[confirm_order, {customer_name: Rob}]]
+expect:
+  outcome: ordered
+  subtotal: "38.00"
+  lines:
+    - {item: carnitas-taco, quantity: 3}
+    - {item: elote, quantity: 2, modifiers: [no-chili]}
+    - {item: mexican-coke, quantity: 2}
+    - {item: chicken-burrito, quantity: 1, modifiers: [bowl]}

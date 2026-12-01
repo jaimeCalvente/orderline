@@ -1,0 +1,37 @@
+# The call from the mockups: starts in Spanish, the caller cuts in, switches to English, changes a quantity.
+id: marisol-spanish-then-english
+language: es
+phone: "+493023125143"
+turns:
+  - caller: "Hola, quiero tres tacos al pastor y una horchata grande."
+    agent:
+      tools:
+        - [add_item, {item: taco al pastor, quantity: 3}]
+        - [add_item, {item: horchata, size: grande}]
+      say: "Tres tacos al pastor y una horchata grande. ¿Le pongo algo más?"
+      cut_after: "¿Le pongo"
+  - caller: "Sin cebolla en los tacos. Actually, can we do this in English? My husband's ordering too."
+    agent:
+      tools:
+        - [set_language, {language: en}]
+        - [set_modifier, {item: al pastor taco, modifier: no onion}]
+      say: "Of course. Three al pastor tacos with no onion. What would he like?"
+  - caller: "A carnitas burrito. And make the horchata two."
+    agent:
+      tools:
+        - [add_item, {item: carnitas burrito}]
+        - [set_quantity, {item: horchata, quantity: 2}]
+      say: "One carnitas burrito, and that's two large horchatas now. Anything else?"
+  - caller: "That's it."
+    agent:
+      tools: [[read_back, {}]]
+  - caller: "Yes, that's right. It's for Marisol."
+    agent:
+      tools: [[confirm_order, {customer_name: Marisol}]]
+expect:
+  outcome: ordered
+  subtotal: "31.25"
+  lines:
+    - {item: al-pastor-taco, quantity: 3, modifiers: [no-onion]}
+    - {item: horchata, quantity: 2, size: large}
+    - {item: carnitas-burrito, quantity: 1}

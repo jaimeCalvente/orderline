@@ -1,0 +1,22 @@
+id: ana-all-spanish
+language: es
+phone: "+493023125178"
+turns:
+  - caller: "Buenas tardes. Quisiera un burrito de pollo sin frijoles y unos totopos con guacamole."
+    agent:
+      tools:
+        - [add_item, {item: burrito de pollo, modifiers: [sin frijoles]}]
+        - [add_item, {item: totopos con guacamole}]
+      say: "Un burrito de pollo sin frijoles y unos totopos con guacamole. ¿Algo de tomar?"
+  - caller: "No, gracias. Nada más."
+    agent:
+      tools: [[read_back, {}]]
+  - caller: "Sí, correcto. A nombre de Ana."
+    agent:
+      tools: [[confirm_order, {customer_name: Ana}]]
+expect:
+  outcome: ordered
+  subtotal: "17.25"
+  lines:
+    - {item: chicken-burrito, quantity: 1, modifiers: [no-beans]}
+    - {item: chips-and-guacamole, quantity: 1}
