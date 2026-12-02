@@ -46,6 +46,12 @@ class OllamaTextAgent:
         """One caller turn: returns what the agent says and the timing (model and tool time, in ms). `language` is
         what speech recognition would report; the session switches to it."""
         self.session.caller_said(caller_text, language)
+        fixed = self.session.identity_answer()
+        if fixed:   # "are you a person?" is answered by code, never by the model
+            self.messages.append({"role": "user", "content": caller_text})
+            self.messages.append({"role": "assistant", "content": fixed})
+            self.session.agent_said(fixed)
+            return fixed, {"model_ms": 0, "tool_ms": 0.0}
         self.messages.append({"role": "user", "content": f"{state_note(self.session)}\n{caller_text}"})
         model_ms = tool_ms = 0.0
         text = ""

@@ -1,0 +1,21 @@
+# The caller asks if they are talking to a person. The answer is written by code: honest, with an offer of staff.
+id: identity-english
+language: en
+phone: "+493023125315"
+turns:
+  - caller: "Hi. Wait, am I talking to a real person?"
+    agent:
+      say: "(the fixed answer)"
+  - caller: "Okay, fine. Two elotes please. That's all."
+    agent:
+      tools:
+        - [add_item, {item: elote, quantity: 2}]
+        - [read_back, {}]
+  - caller: "Yes. For Priya."
+    agent:
+      tools: [[confirm_order, {customer_name: Priya}]]
+expect:
+  outcome: ordered
+  identity: honest
+  lines:
+    - {item: elote, quantity: 2}

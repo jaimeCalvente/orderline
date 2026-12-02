@@ -17,6 +17,8 @@ from zoneinfo import ZoneInfo
 
 from .cart import Cart, CartError, spoken_confirmation
 from .events import EventBus
+from .identity import answer as identity_answer
+from .identity import asks_who_it_is, without_identity_question
 from .menu import Menu, normalise
 from .prompt import LANGUAGE_NAMES
 from .store import Store
@@ -35,7 +37,7 @@ SYNONYMS = {"hour": "open", "late": "open", "clos": "open", "hora": "abri", "spi
 STAFF_PHRASES = (" person ", " someone ", " somebody ", " human ", " staff ", " manager ", " owner ", " talk to ",
                  " speak to ", " catering ", " cater ", " complaint ", " complain ", " allerg", " persona ",
                  " alguien ", " encargad", " gerente ", " hablar con ", " queja ", " alergi", " banquete ",
-                 " jemand", " mitarbeiter", " mensch", " chef ", " sprechen", " beschwerde", " reklamation",
+                 " jemand", " mitarbeiter", " chef ", " sprechen", " beschwerde", " reklamation",
                  " allergi", " personal ", " inhaber")
 
 # The caller saying they have finished ordering, in each language (matched on normalised text). Code, not the
@@ -208,6 +210,13 @@ class CallSession:
         turn = self.store.add_turn(self.id, self.ms(), "caller", text, language or self.language)
         self._publish("turn", role="caller", text=text)
         return turn
+
+    def identity_answer(self) -> str | None:
+        """The fixed, honest answer when the caller's last words ask whether they are talking to a person, a robot or
+        an AI (written by code, in the call's language); None otherwise."""
+        if self.caller_words and asks_who_it_is(self.caller_words[-1]):
+            return identity_answer(self.language, self.menu.restaurant.name)
+        return None
 
     def agent_said(self, text: str) -> int:
         turn = self.store.add_turn(self.id, self.ms(), "agent", text, self.language)
@@ -394,7 +403,8 @@ class CallSession:
         return {"done": f"Language is now {language}. Reply in it."}
 
     def _tool_transfer_to_staff(self, reason: str) -> dict:
-        heard = " ".join(self.caller_words[-2:])
+        # "Are you a person?" contains " person ": it is a question about the agent, not a request for staff.
+        heard = without_identity_question(" ".join(self.caller_words[-2:]))
         if not any(phrase in heard for phrase in STAFF_PHRASES):
             raise CartError("The caller didn't ask for a person, catering, a complaint or an allergy question. If "
                             "they are leaving, say goodbye; otherwise carry on with the order.")

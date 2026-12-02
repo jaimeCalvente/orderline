@@ -11,9 +11,9 @@ restaurant:
   pickup_minutes: 20
   languages: [de, en, es]   # the first is the greeting language
   greeting:
-    de: "Tres Molinos, hallo! Dieser Anruf wird aufgezeichnet, damit wir Ihre Bestellung prüfen können; wenn Sie das nicht möchten, sagen Sie es einfach. Was darf es sein?"
-    en: "Thanks for calling Tres Molinos. This call is recorded so we can check your order; if you'd rather it wasn't, just say so. What can we get you?"
-    es: "Gracias por llamar a Tres Molinos. Esta llamada se graba para revisar su pedido; si prefiere que no, dígalo. ¿Qué le preparamos?"
+    de: "Tres Molinos, hallo! Sie sprechen mit dem automatischen Sprachassistenten des Restaurants, einer künstlichen Intelligenz, keinem Menschen. Dieser Anruf wird aufgezeichnet, damit wir Ihre Bestellung prüfen können; wenn Sie das nicht möchten, sagen Sie es einfach. Was darf es sein?"
+    en: "Thanks for calling Tres Molinos. You're speaking with the restaurant's automated assistant, an AI, not a person. This call is recorded so we can check your order; if you'd rather it wasn't, just say so. What can we get you?"
+    es: "Gracias por llamar a Tres Molinos. Habla con el asistente automático del restaurante, una inteligencia artificial, no con una persona. Esta llamada se graba para revisar su pedido; si prefiere que no, dígalo. ¿Qué le preparamos?"
   facts:
     de:
       - "Geöffnet Dienstag bis Sonntag, 11 bis 21 Uhr. Montags geschlossen."

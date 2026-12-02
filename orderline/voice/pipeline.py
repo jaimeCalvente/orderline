@@ -28,6 +28,7 @@ from pipecat.frames.frames import (
     LLMContextFrame,
     ManuallySwitchServiceFrame,
     OutputTransportMessageUrgentFrame,
+    TranscriptionFrame,
     TTSSpeakFrame,
     TTSUpdateSettingsFrame,
 )
@@ -45,6 +46,7 @@ from pipecat.transports.websocket.fastapi import FastAPIWebsocketParams, FastAPI
 from pipecat.workers.runner import WorkerRunner
 
 from ..config import Settings
+from ..identity import asks_who_it_is
 from ..prompt import instructions, state_note
 from ..session import SPEAKABLE_TOOLS, CallSession
 from ..tools import TOOLS
@@ -85,6 +87,16 @@ class StateNotes(FrameProcessor):
             if isinstance(last, dict) and last.get("role") == "user" and isinstance(last.get("content"), str) \
                     and not last["content"].startswith("["):
                 last["content"] = f"{state_note(self.session)}\n{last['content']}"
+        await self.push_frame(frame, direction)
+
+
+class IdentityGate(FrameProcessor):
+    """Keeps "are you a person, a robot, an AI?" away from the model: the observer has the answer spoken by code."""
+
+    async def process_frame(self, frame: Frame, direction: FrameDirection):
+        await super().process_frame(frame, direction)
+        if isinstance(frame, TranscriptionFrame) and asks_who_it_is(frame.text):
+            return
         await self.push_frame(frame, direction)
 
 
@@ -188,8 +200,8 @@ async def _run(websocket: WebSocket, *, session: CallSession, settings: Settings
     else:
         voices = Voices(settings, session, http)
         llm = build_llm(settings, session)
-        stages = [transport.input(), build_stt(settings, session), user, StateNotes(session), llm, voices.processor,
-                  transport.output(), recorder, assistant]
+        stages = [transport.input(), build_stt(settings, session), IdentityGate(), user, StateNotes(session), llm,
+                  voices.processor, transport.output(), recorder, assistant]
     stages = [stage for stage in stages if stage is not None]
 
     if recorder is not None:
@@ -268,6 +280,7 @@ async def _run(websocket: WebSocket, *, session: CallSession, settings: Settings
 
     if voices is not None:
         observer.on_turn_end = read_back_safety_net
+        observer.on_identity = lambda said: queue(*[TTSSpeakFrame(sentence) for sentence in sentences(said)])
 
     async def say_limit_message(words: str) -> None:
         session.agent_said(words)

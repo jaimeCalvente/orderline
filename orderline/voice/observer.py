@@ -39,13 +39,15 @@ NS = 1_000_000
 class CallObserver(BaseObserver):
     def __init__(self, session: CallSession, *, vad_stop_secs: float, vad_start_secs: float,
                  on_message: Callable[[dict], None] | None = None,
-                 on_turn_end: Callable[[], None] | None = None):
+                 on_turn_end: Callable[[], None] | None = None,
+                 on_identity: Callable[[str], None] | None = None):
         super().__init__()
         self.session = session
         self.stop_ns = int(vad_stop_secs * 1e9)
         self.start_ns = int(vad_start_secs * 1e9)
         self.on_message = on_message
         self.on_turn_end = on_turn_end
+        self.on_identity = on_identity   # speaks the fixed answer to "are you a person or an AI?"
         self._seen: set[int] = set()
         self._reset_turn()
         self.bot_speaking = False
@@ -92,6 +94,11 @@ class CallObserver(BaseObserver):
             language = str(frame.language.value)[:2] if frame.language else None
             self.session.caller_said(frame.text, language)  # a new language switches the voice via the session
             self._send({"type": "caller", "text": frame.text, "language": language})
+            answer = self.on_identity and self.session.identity_answer()
+            if answer:   # the pipeline's gate keeps this question from the model; code answers it
+                self.agent_turn = self.session.agent_said(answer)
+                self._send({"type": "agent", "text": answer})
+                self.on_identity(answer)
         elif isinstance(frame, FunctionCallInProgressFrame):
             self.tool_started[frame.tool_call_id] = now
         elif isinstance(frame, FunctionCallResultFrame):
