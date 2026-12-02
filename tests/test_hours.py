@@ -113,3 +113,25 @@ def test_demo_calls_and_menus_without_hours_are_not_restricted():
     demo = call_at(at("2026-11-30", "12:00"), demo=True)
     assert "done" in demo.run_tool("add_item", {"item": "elote"})
     assert "done" in call_at(at("2026-11-30", "12:00"), enforce_hours=False).run_tool("add_item", {"item": "elote"})
+
+
+def menu_without_hours(tmp_path):
+    import yaml
+
+    from orderline.menu import MENUS_DIR
+
+    raw = yaml.safe_load((MENUS_DIR / "tres-molinos.yaml").read_text(encoding="utf-8"))
+    del raw["restaurant"]["hours"]
+    path = tmp_path / "no-hours.yaml"
+    path.write_text(yaml.safe_dump(raw, allow_unicode=True), encoding="utf-8")
+    return path
+
+
+def test_outside_demo_mode_a_menu_without_hours_refuses_to_start(tmp_path):
+    from orderline.app import create_app
+    from orderline.config import Settings
+
+    menu = menu_without_hours(tmp_path)
+    with pytest.raises(RuntimeError, match="no 'hours:' block"):
+        create_app(Settings(data_dir=tmp_path / "prod", menu_path=menu, demo=False, allowed_hosts=("testserver",)))
+    create_app(Settings(data_dir=tmp_path / "demo", menu_path=menu, demo=True, allowed_hosts=("testserver",))).state.store.close()

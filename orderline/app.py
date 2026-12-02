@@ -59,6 +59,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     menu = load_menu(settings.menu_path)
     tz = ZoneInfo(menu.restaurant.timezone)
+    if not settings.demo and menu.restaurant.hours is None:
+        # No hours block would mean "always open": the agent would promise pickups at 3 a.m. Only the demo may do that.
+        raise RuntimeError("The menu has no 'hours:' block under 'restaurant:'. Outside demo mode the agent needs opening "
+                           "hours to refuse orders when the restaurant is closed (see menus/tres-molinos.yaml).")
     db_path = settings.data_dir / ("demo.db" if settings.demo else "orderline.db")
     if settings.demo:
         for suffix in ("", "-wal", "-shm"):
