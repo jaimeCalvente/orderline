@@ -95,6 +95,15 @@ INSERT INTO sqlite_sequence(name, seq)
 ORDER_STATES = ("callback", "preparing", "ready", "picked_up", "rejected")
 
 
+def digits_of(phone: str | None) -> str:
+    return "".join(c for c in phone or "" if c.isdigit())
+
+
+def same_number(phone: str | None, digits: str) -> bool:
+    """Two phone numbers are the same when their digits are (leading zeros of an international prefix ignored)."""
+    return bool(digits) and digits_of(phone).lstrip("0") == digits.lstrip("0")
+
+
 def now_iso() -> str:
     return datetime.now(UTC).isoformat(timespec="milliseconds")
 
@@ -276,6 +285,55 @@ class Store:
             raise ValueError(f"unknown order state {state!r}")
         self._exec("UPDATE orders SET state = ? WHERE number = ?", (state, number))
         return self.order(number)
+
+    # ---- retention and deletion (see orderline/privacy.py) -------------------------------------------------------
+
+    def recordings_before(self, cutoff: str) -> list[dict]:
+        """Calls that still point at a recording and started before `cutoff` (an ISO time with an offset)."""
+        return self._all("SELECT id, recording FROM calls WHERE recording IS NOT NULL AND datetime(started_at) < datetime(?)",
+                         (cutoff,))
+
+    def _delete_where(self, table: str, where: str, params: tuple) -> int:
+        return self._exec(f"DELETE FROM {table} WHERE {where}", params).rowcount
+
+    def purge_transcripts(self, cutoff: str) -> dict:
+        """What was said and every tool call, for calls that started before `cutoff`."""
+        old = "call_id IN (SELECT id FROM calls WHERE datetime(started_at) < datetime(?))"
+        return {"turns": self._delete_where("turns", old, (cutoff,)),
+                "tool_calls": self._delete_where("tool_calls", old, (cutoff,))}
+
+    def purge_calls(self, cutoff: str) -> dict:
+        """Call records (phone number, caller name, cart) and their timings from before `cutoff`, except calls whose
+        order is still kept: those stay until the order goes."""
+        old = ("call_id IN (SELECT id FROM calls WHERE datetime(started_at) < datetime(?) "
+               "AND id NOT IN (SELECT call_id FROM orders))")
+        counts = {"replies": self._delete_where("replies", old, (cutoff,)),
+                  "interruptions": self._delete_where("interruptions", old, (cutoff,))}
+        counts["calls"] = self._delete_where("calls", "datetime(started_at) < datetime(?) AND id NOT IN "
+                                             "(SELECT call_id FROM orders)", (cutoff,))
+        return counts
+
+    def purge_orders(self, cutoff: str) -> int:
+        return self._delete_where("orders", "datetime(created_at) < datetime(?)", (cutoff,))
+
+    def calls_for_phone(self, digits: str) -> list[dict]:
+        """Calls whose number has these digits, however it was written (+49 151..., 0049151...)."""
+        return [row for row in self._all("SELECT id, phone, recording FROM calls WHERE phone IS NOT NULL")
+                if same_number(row["phone"], digits)]
+
+    def delete_calls(self, call_ids: list[str], digits: str) -> dict:
+        """Everything about these calls, and every order stored with this number, whatever call it came from."""
+        counts = {"orders": 0, "turns": 0, "tool_calls": 0, "replies": 0, "interruptions": 0, "calls": 0}
+        marks = ",".join("?" for _ in call_ids) or "''"
+        with self.lock:
+            rows = self.db.execute("SELECT number, phone, call_id FROM orders").fetchall()
+            for row in rows:
+                if row["call_id"] in call_ids or same_number(row["phone"], digits):
+                    counts["orders"] += self.db.execute("DELETE FROM orders WHERE number = ?", (row["number"],)).rowcount
+            for table in ("turns", "tool_calls", "replies", "interruptions"):
+                counts[table] = self.db.execute(f"DELETE FROM {table} WHERE call_id IN ({marks})", tuple(call_ids)).rowcount
+            counts["calls"] = self.db.execute(f"DELETE FROM calls WHERE id IN ({marks})", tuple(call_ids)).rowcount
+        return counts
 
     def close(self) -> None:
         with self.lock:

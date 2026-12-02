@@ -1,6 +1,7 @@
 """Staff accounts from the command line.
 
-    uv run python -m orderline.users add maria            # asks for the password (twice)
+    uv run python -m orderline.users add maria            # asks for the password (twice); --admin may also delete data
+    uv run python -m orderline.users set-admin maria      # (or --off) who may delete a caller's data from the board
     uv run python -m orderline.users set-password maria
     uv run python -m orderline.users disable maria        # also logs her out; `enable` undoes it
     uv run python -m orderline.users list
@@ -37,15 +38,23 @@ def main(argv: list[str] | None = None) -> int:
         sub = commands.add_parser(name)
         sub.add_argument("username")
         sub.add_argument("--password-stdin", action="store_true", help="read the password from stdin, not a prompt")
+        if name == "add":
+            sub.add_argument("--admin", action="store_true", help="may delete a caller's data (privacy page)")
     for name in ("disable", "enable"):
         commands.add_parser(name).add_argument("username")
+    admin = commands.add_parser("set-admin")
+    admin.add_argument("username")
+    admin.add_argument("--off", action="store_true")
     commands.add_parser("list")
     args = parser.parse_args(argv)
 
     auth = Auth(args.data_dir / "users.db")
     try:
         if args.command == "add":
-            print(f"Added {auth.add_user(args.username, _password(args))}.")
+            print(f"Added {auth.add_user(args.username, _password(args), admin=args.admin)}.")
+        elif args.command == "set-admin":
+            auth.set_admin(args.username, not args.off)
+            print(f"{args.username} is {'no longer ' if args.off else 'now '}an admin.")
         elif args.command == "set-password":
             auth.set_password(args.username, _password(args))
             print("Password changed; the user is logged out everywhere.")
@@ -54,7 +63,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{args.command.capitalize()}d {args.username}.")
         else:
             for user in auth.users():
-                print(f"{user['username']:24} {'disabled' if user['disabled'] else 'active':9} {user['created_at']}")
+                role = "admin" if user["admin"] else "staff"
+                print(f"{user['username']:24} {'disabled' if user['disabled'] else 'active':9} {role:6} {user['created_at']}")
     except AuthError as problem:
         print(problem, file=sys.stderr)
         return 1

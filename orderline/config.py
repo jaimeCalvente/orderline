@@ -38,7 +38,13 @@ class Settings:
     transfer_dial_timeout: int = 25        # seconds the staff phone may ring
     sms_to_callers: bool = False           # text the caller staff's decision on a held order when they have hung up
     public_url: str | None = None         # https URL Twilio can reach, for its webhook and media stream
-    record_calls: bool = True
+    record_calls: bool = False            # off unless switched on: recording needs its own legal basis and a notice
+    # Retention (privacy): how long personal data is kept. 0 or less turns a stage off.
+    retention_recordings_days: int = 7    # call recordings (when recording is on)
+    retention_calls_days: int = 30        # transcripts, tool logs, timings and call records (phone number, name)
+    retention_orders_days: int = 90       # orders, with the customer's name and number
+    purge_interval_hours: float = 24.0    # how often the running app purges
+    log_level: str = "INFO"               # production logging; names and phone numbers are always redacted
     # Login (M1). Production always requires it; only demo mode can skip it, see demo_open.
     demo_open: str = "local"              # demo mode only: "local" = no login from 127.0.0.1, "any" = no login for anyone
                                           # who reaches the port (a container bound to 127.0.0.1), "off" = login always
@@ -93,7 +99,12 @@ class Settings:
             transfer_dial_timeout=int(env("ORDERLINE_TRANSFER_DIAL_TIMEOUT", "25")),
             sms_to_callers=_flag("ORDERLINE_SMS_TO_CALLERS", False),
             public_url=(env("ORDERLINE_PUBLIC_URL") or "").rstrip("/") or None,
-            record_calls=_flag("ORDERLINE_RECORD_CALLS", True),
+            record_calls=_flag("ORDERLINE_RECORD_CALLS", False),
+            retention_recordings_days=int(env("ORDERLINE_RETENTION_RECORDINGS_DAYS", "7")),
+            retention_calls_days=int(env("ORDERLINE_RETENTION_CALLS_DAYS", "30")),
+            retention_orders_days=int(env("ORDERLINE_RETENTION_ORDERS_DAYS", "90")),
+            purge_interval_hours=float(env("ORDERLINE_PURGE_INTERVAL_HOURS", "24")),
+            log_level=env("ORDERLINE_LOG_LEVEL", "INFO").upper(),
             demo_open=env("ORDERLINE_DEMO_OPEN", "local").strip().lower(),
             session_hours=float(env("ORDERLINE_SESSION_HOURS", "12")),
             secure_cookies=_flag("ORDERLINE_SECURE_COOKIES", True) if env("ORDERLINE_SECURE_COOKIES") else None,

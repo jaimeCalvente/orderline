@@ -76,7 +76,7 @@ def test_login_logout_and_the_cookie(tmp_path):
     assert ok.status_code == 200 and ok.json() == {"user": "maria"}
     cookie = ok.headers["set-cookie"].lower()
     assert "httponly" in cookie and "samesite=strict" in cookie and "secure" not in cookie
-    assert c.get("/api/me").json() == {"user": "maria", "open": False, "language": None}
+    assert c.get("/api/me").json() == {"user": "maria", "open": False, "admin": False, "language": None}
     assert c.get("/api/board").status_code == 200
     c.post("/api/logout")
     assert c.get("/api/board").status_code == 401
@@ -168,7 +168,7 @@ def test_demo_mode_needs_no_login_on_localhost(tmp_path):
     c = raw_client(tmp_path, demo=True, peer=("127.0.0.1", 50000), allowed_hosts=("127.0.0.1", "localhost"))
     headers = {"host": "127.0.0.1"}
     assert c.get("/api/board", headers=headers).status_code == 200
-    assert c.get("/api/me", headers=headers).json() == {"user": "demo", "open": True, "language": None}
+    assert c.get("/api/me", headers=headers).json() == {"user": "demo", "open": True, "admin": True, "language": None}
     assert c.get("/", headers=headers, follow_redirects=False).status_code == 200
     with c.websocket_connect("/ws/test-call", headers=headers) as ws:
         with pytest.raises(WebSocketDisconnect) as closed:

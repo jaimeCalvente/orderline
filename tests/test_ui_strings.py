@@ -33,6 +33,7 @@ DYNAMIC = {
     "engine.": ["local", "realtime", "realtime_short", "scripted", "self_hosted"],
     "part.": ["transcribe", "model", "tool", "audio"],
     "alerts.": ["on", "off"],
+    "privacy.count.": ["calls", "orders", "turns", "tool_calls", "replies", "interruptions", "recordings"],
 }
 PLURALS = ["board.callbacks", "board.calls", "board.orders", "board.staff", "calls.ordered", "calls.today", "cart.summary",
            "menu.pickup", "orders.picked_up", "orders.preparing", "orders.ready", "queue.after_yes", "queue.summary",
@@ -174,7 +175,7 @@ def test_the_choice_is_kept_in_the_open_demo_by_the_browser_only(tmp_path):
     settings = Settings(data_dir=tmp_path, demo=True, allowed_hosts=("127.0.0.1",))
     c = TestClient(create_app(settings), client=("127.0.0.1", 5000), base_url="http://127.0.0.1")
     assert c.post("/api/me/language", json={"language": "de"}).json() == {"language": "de"}
-    assert c.get("/api/me").json() == {"user": "demo", "open": True, "language": None}
+    assert c.get("/api/me").json() == {"user": "demo", "open": True, "admin": True, "language": None}
 
 
 def test_the_locale_files_are_served_and_old_databases_get_the_language_column(tmp_path):

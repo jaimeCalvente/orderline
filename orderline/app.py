@@ -17,6 +17,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.requests import HTTPConnection
 
 from . import board as board_numbers
+from . import privacy
 from .auth import Auth, LoginThrottle
 from .config import Settings
 from .demo import LiveDemo, seed_service
@@ -30,7 +31,7 @@ from .voice.routes import install_voice_routes
 
 STATIC = Path(__file__).resolve().parent / "static"
 PAGES = {"/": "board.html", "/orders": "orders.html", "/calls": "calls.html", "/menu": "menu.html",
-         "/test-call": "test-call.html"}
+         "/test-call": "test-call.html", "/privacy": "privacy.html"}
 
 SESSION_COOKIE = "orderline_session"
 LOCAL_CLIENTS = {"127.0.0.1", "::1", "localhost"}
@@ -49,6 +50,11 @@ STAFF_LANGUAGES = ("de", "en", "es")
 
 class LanguageChoice(BaseModel):
     language: str
+
+
+class PhoneDeletion(BaseModel):
+    phone: str
+    confirm: bool = False
 
 
 class Decision(BaseModel):
@@ -107,7 +113,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await seed_service(store, menu, events, now=now(), minutes=100)  # from 11:00, when the restaurant opens
             demo = LiveDemo(store, menu, events, live, now=now)
             demo.start()
+        retention = None if settings.demo else asyncio.create_task(privacy.retention_loop(store, settings))
         yield
+        if retention:
+            retention.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await retention
         if demo:
             await demo.stop()
         store.close()
@@ -197,10 +208,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.delete_cookie(SESSION_COOKIE, path="/")
         return {"ok": True}
 
+    def is_admin(request: Request) -> bool:
+        """Admins may delete a caller's data. The open local demo has no accounts, so whoever is there may."""
+        return auth.session_user(request.cookies.get(SESSION_COOKIE)) is None or auth.is_admin(request.state.user)
+
     @app.get("/api/me")
     def api_me(request: Request):
         open_ = auth.session_user(request.cookies.get(SESSION_COOKIE)) is None
-        return {"user": request.state.user, "open": open_, "language": None if open_ else auth.language(request.state.user)}
+        return {"user": request.state.user, "open": open_, "admin": is_admin(request),
+                "language": None if open_ else auth.language(request.state.user)}
 
     @app.post("/api/me/language")
     def api_me_language(body: LanguageChoice, request: Request):
@@ -361,6 +377,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             except Exception:
                 return "not told"
         return "not told"
+
+    @app.post("/api/privacy/delete-phone")
+    async def api_delete_phone(body: PhoneDeletion, request: Request):
+        """DSAR: everything stored for one phone number. Admins only. Without confirm it only reports what would go."""
+        if not is_admin(request):
+            raise HTTPException(403, "Only admins may delete a caller's data")
+        live_calls = {call_id for call_id, session in live.items() if not session.ended}
+        try:
+            report = await asyncio.to_thread(privacy.delete_phone, store, settings.data_dir, body.phone,
+                                             confirm=body.confirm, skip_calls=live_calls)
+        except ValueError as problem:
+            raise HTTPException(422, str(problem)) from None
+        if report["deleted"]:
+            events.publish("order", deleted=True)   # screens refresh
+        return report
 
     @app.post("/api/orders/{number}/decision")
     async def api_order_decision(number: int, body: Decision, request: Request):

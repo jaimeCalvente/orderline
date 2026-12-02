@@ -332,6 +332,12 @@ kbd { font: 600 11px/1 var(--font); color: var(--muted); border: 1px solid var(-
 .c-head audio { height: 36px; }
 
 /* sign-in */
+.privacy { padding: 18px; display: grid; gap: 12px; max-width: 560px; }
+.privacy form, .privacy label { display: grid; gap: 6px; }
+.privacy label.check { display: flex; gap: 8px; align-items: center; }
+.privacy input:not([type=checkbox]) { height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); font: inherit; }
+.privacy .acts { display: flex; gap: 8px; }
+.top .right a.link { color: var(--muted); font-size: var(--fs-sm); }
 .login { max-width: 380px; margin: 48px auto 0; width: 100%; }
 .login .panel { padding: 22px; display: grid; gap: 14px; }
 .login h1 { font: 650 22px/1.15 var(--font); color: var(--ink); letter-spacing: -.02em; }

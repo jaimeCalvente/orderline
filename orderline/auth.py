@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash TEXT NOT NULL,
     disabled INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
-    language TEXT
+    language TEXT,
+    admin INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
@@ -79,6 +80,8 @@ class Auth:
             self.db.executescript(SCHEMA)
             if "language" not in {row["name"] for row in self.db.execute("PRAGMA table_info(users)")}:
                 self.db.execute("ALTER TABLE users ADD COLUMN language TEXT")   # databases from before the language switch
+            if "admin" not in {row["name"] for row in self.db.execute("PRAGMA table_info(users)")}:
+                self.db.execute("ALTER TABLE users ADD COLUMN admin INTEGER NOT NULL DEFAULT 0")
         # A hash to compare against when the username doesn't exist, so a login takes as long either way.
         self._dummy = hash_password("not-a-real-password")
 
@@ -96,14 +99,14 @@ class Auth:
 
     # ---- users -------------------------------------------------------------------------------------------------
 
-    def add_user(self, username: str, password: str) -> str:
+    def add_user(self, username: str, password: str, *, admin: bool = False) -> str:
         name = self.clean_username(username)
         self.check_strength(password)
         stored = hash_password(password)
         try:
             with self.lock:
-                self.db.execute("INSERT INTO users(username, password_hash, created_at) VALUES (?,?,?)",
-                                (name, stored, _iso(datetime.now(UTC))))
+                self.db.execute("INSERT INTO users(username, password_hash, created_at, admin) VALUES (?,?,?,?)",
+                                (name, stored, _iso(datetime.now(UTC)), int(admin)))
         except sqlite3.IntegrityError:
             raise AuthError(f"User {name} already exists.") from None
         return name
@@ -129,6 +132,16 @@ class Auth:
             if disabled:
                 self.db.execute("DELETE FROM sessions WHERE username = ?", (name,))
 
+    def is_admin(self, username: str) -> bool:
+        with self.lock:
+            row = self.db.execute("SELECT admin FROM users WHERE username = ?", (username,)).fetchone()
+        return bool(row and row["admin"])
+
+    def set_admin(self, username: str, admin: bool) -> None:
+        name = self._require(username)
+        with self.lock:
+            self.db.execute("UPDATE users SET admin = ? WHERE username = ?", (int(admin), name))
+
     def language(self, username: str) -> str | None:
         """The board language this user picked, if any."""
         with self.lock:
@@ -141,7 +154,7 @@ class Auth:
 
     def users(self) -> list[dict]:
         with self.lock:
-            rows = self.db.execute("SELECT username, disabled, created_at FROM users ORDER BY username").fetchall()
+            rows = self.db.execute("SELECT username, disabled, admin, created_at FROM users ORDER BY username").fetchall()
         return [dict(row) for row in rows]
 
     def verify(self, username: str, password: str) -> str | None:

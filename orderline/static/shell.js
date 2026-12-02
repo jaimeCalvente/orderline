@@ -80,6 +80,7 @@ export async function shell() {
     right.append(languageSwitch());
     try {
       const me = await api("/api/me");
+      if (me.admin) right.append(h("a", { class: "link", href: "/privacy" }, t("nav.privacy")));
       if (!me.open) {
         right.append(h("span", {}, me.user),
           h("button", { class: "link", type: "button", onclick: async () => { await api("/api/logout", { method: "POST" }); location.assign("/login"); } }, t("auth.signout")));
