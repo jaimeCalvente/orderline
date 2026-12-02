@@ -180,7 +180,7 @@ def test_a_held_order_with_a_withheld_number_says_staff_cannot_call_back():
                        language="en", clock=Clock(), now=lambda: NOON)
     read_back(call, ("taco al pastor", 16))
     error = call.run_tool("confirm_order", {"customer_name": "Marisol"})["error"]
-    assert "withheld" in error and "ask for staff" in error and "call the caller back" not in error
+    assert "withheld" in error and "ask for a member of staff" in error and "call the caller back" not in error
 
 
 # ---- withheld numbers -------------------------------------------------------------------------------------------------

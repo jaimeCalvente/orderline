@@ -22,6 +22,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import Response
 
 from ..session import CallLimits, CallSession
+from ..texts import table
 from ..transfer import Transfers
 
 
@@ -129,18 +130,10 @@ def make_twilio_serializer(stream_sid: str, call_sid: str):
 
 # Twilio's language codes for the one <Say> an overflow caller hears.
 SAY_LANGUAGES = {"de": "de-DE", "en": "en-US", "es": "es-ES"}
-BUSY_MESSAGE = {
-    "de": "Entschuldigung, wir haben gerade sehr viele Anrufe. Bitte rufen Sie in ein paar Minuten noch einmal an.",
-    "en": "Sorry, all our lines are busy right now. Please call again in a few minutes.",
-    "es": "Lo sentimos, todas nuestras líneas están ocupadas. Por favor, llame de nuevo en unos minutos.",
-}
+BUSY_MESSAGE = table("busy.hangup")
 
 
-BUSY_TRANSFER = {
-    "de": "Entschuldigung, gerade sind alle unsere Leitungen belegt. Ich verbinde Sie mit einem Mitarbeiter.",
-    "en": "Sorry, all our assistants are busy right now. I'm connecting you with a member of staff.",
-    "es": "Lo sentimos, todas nuestras líneas están ocupadas. Le paso con una persona del equipo.",
-}
+BUSY_TRANSFER = table("busy.transfer")
 
 
 def busy_twiml(language: str) -> str:
@@ -150,18 +143,10 @@ def busy_twiml(language: str) -> str:
             f"<Say language={quoteattr(SAY_LANGUAGES.get(language, 'en-US'))}>{text}</Say><Hangup/></Response>")
 
 
-UNAVAILABLE = {
-    "de": "Entschuldigung, unser Bestellassistent ist gerade nicht erreichbar. Bitte rufen Sie in ein paar Minuten noch "
-          "einmal an.",
-    "en": "Sorry, our ordering assistant isn't available right now. Please call again in a few minutes.",
-    "es": "Lo sentimos, nuestro asistente de pedidos no está disponible ahora mismo. Por favor, llame de nuevo en unos "
-          "minutos.",
-}
-UNAVAILABLE_TRANSFER = {
-    "de": "Entschuldigung, unser Bestellassistent ist gerade nicht erreichbar. Ich verbinde Sie mit einem Mitarbeiter.",
-    "en": "Sorry, our ordering assistant isn't available right now. I'm connecting you with a member of staff.",
-    "es": "Lo sentimos, nuestro asistente de pedidos no está disponible. Le paso con una persona del equipo.",
-}
+UNAVAILABLE = table("unavailable.hangup")
+
+
+UNAVAILABLE_TRANSFER = table("unavailable.transfer")
 
 
 def install_voice_routes(app: FastAPI) -> None:

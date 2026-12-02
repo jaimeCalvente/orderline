@@ -15,18 +15,13 @@ from xml.sax.saxutils import escape, quoteattr
 
 import httpx
 
+from .texts import table
+
 log = logging.getLogger("orderline.transfer")
 
 SAY_LANGUAGES = {"de": "de-DE", "en": "en-US", "es": "es-ES"}
-CONNECTING = {"de": "Einen Moment, ich verbinde Sie mit einem Mitarbeiter.",
-              "en": "One moment, I'm connecting you with a member of staff.",
-              "es": "Un momento, le paso con una persona del equipo."}
-NOBODY = {"de": "Leider ist gerade niemand erreichbar. Wir haben Ihre Nachricht notiert und rufen Sie so schnell wie "
-                "möglich zurück. Auf Wiederhören!",
-          "en": "Sorry, nobody is available right now. We've noted your call and will call you back as soon as we can. "
-                "Goodbye!",
-          "es": "Lo sentimos, ahora mismo no hay nadie disponible. Hemos anotado su llamada y le devolveremos la "
-                "llamada lo antes posible. ¡Hasta luego!"}
+CONNECTING = table("transfer.connecting")
+NOBODY = table("transfer.nobody")
 ANSWERED = {"completed", "answered"}
 TICKET_TTL = 3600.0   # seconds a transfer ticket lives
 

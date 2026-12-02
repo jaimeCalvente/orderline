@@ -21,9 +21,11 @@ from .auth import Auth, LoginThrottle
 from .config import Settings
 from .demo import LiveDemo, seed_service
 from .events import EventBus
+from .hours import clock_text
 from .menu import load_menu
 from .session import is_withheld
 from .store import ORDER_STATES, Store
+from .texts import text
 from .voice.routes import install_voice_routes
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -291,16 +293,43 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         orders = store.orders(since=(now() - timedelta(hours=12)).isoformat(timespec="milliseconds"), limit=300)
         return [{**order, "phone_withheld": is_withheld(order["phone"])} for order in orders]
 
+    async def tell_caller(order: dict, accepted: bool) -> str:
+        """Staff's decision reaches the caller: said on the line if they are still on it, else by SMS (when enabled and
+        the number is real). Returns how: "call", "sms" or "not told"."""
+        language = order["language"]
+        pickup = datetime.fromisoformat(order["pickup_at"])
+        words = text(language, "decided.accepted" if accepted else "decided.rejected", number=order["number"],
+                     clock=clock_text(pickup, language))
+        session = live.get(order["call_id"])
+        if session is not None and not session.ended:
+            session.announce(words)
+            return "call"
+        if settings.sms_to_callers and order["phone"] and not is_withheld(order["phone"]):
+            try:
+                await app.state.transfers.rest.send_sms(order["phone"], words)
+                return "sms"
+            except Exception:
+                return "not told"
+        return "not told"
+
     @app.post("/api/orders/{number}/decision")
-    def api_order_decision(number: int, body: Decision, request: Request):
-        """Staff accept or reject an order the agent held for a callback (too big to confirm on its own)."""
+    async def api_order_decision(number: int, body: Decision, request: Request):
+        """Staff accept or reject an order the agent held for a callback (too big to confirm on its own); the caller
+        is told the decision."""
         if body.decision not in ("accept", "reject"):
             raise HTTPException(422, "Decision must be accept or reject")
-        order = store.decide_held_order(number, body.decision == "accept")
+        accepted = body.decision == "accept"
+        quote = menu.restaurant.hours.quote(now(), menu.restaurant.pickup_minutes) if menu.restaurant.hours else None
+        pickup = quote.pickup if quote and quote.pickup else now() + timedelta(minutes=menu.restaurant.pickup_minutes)
+        order = store.decide_held_order(number, accepted, pickup.isoformat(timespec="minutes"))
         if not order:
             raise HTTPException(409, "This order is not waiting for staff")
+        told = await tell_caller(order, accepted)
+        store.add_turn(order["call_id"], 0, "system",
+                       f"Staff {request.state.user} {'accepted' if accepted else 'rejected'} order {number}; caller told: {told}",
+                       order["language"])
         events.publish("order", order=order, decided_by=request.state.user)
-        return order
+        return {**order, "caller_told": told}
 
     @app.post("/api/orders/{number}/state")
     def api_order_state(number: int, body: OrderState):

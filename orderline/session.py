@@ -17,12 +17,13 @@ from zoneinfo import ZoneInfo
 
 from .cart import Cart, CartError, spoken_confirmation
 from .events import EventBus
-from .hours import Quote, closed_message
+from .hours import Quote, clock_text, closed_message
 from .identity import answer as identity_answer
 from .identity import asks_who_it_is, without_identity_question
 from .menu import Menu, normalise
 from .prompt import LANGUAGE_NAMES
 from .store import Store
+from .texts import table, text
 from .tools import TOOL_NAMES
 from .transfer import CONNECTING
 
@@ -96,26 +97,17 @@ class CallLimits:
 
 
 # Said by Twilio's own voice when a call is moved to staff because the agent itself broke down.
-APOLOGY = {"de": "Entschuldigung, bei uns ist gerade ein technisches Problem aufgetreten. Ich verbinde Sie mit einem "
-                 "Mitarbeiter.",
-           "en": "Sorry, we're having a technical problem. I'm connecting you with a member of staff.",
-           "es": "Lo sentimos, tenemos un problema técnico. Le paso con una persona del equipo."}
+APOLOGY = table("transfer.apology")
 
 TRANSFER_WAIT = 8.0   # seconds a transfer waits for the agent to finish speaking
 
 # What the caller hears when staff can't be reached by phone right now (or no transfer is set up): a callback.
-CALLBACK_SAY = {"de": "Gern. Jemand aus dem Team ruft Sie in ein paar Minuten unter dieser Nummer zurück.",
-                "es": "De acuerdo. Una persona del equipo le llamará a este número en unos minutos.",
-                "en": "Sure. A member of the team will call you back on this number in a few minutes."}
+CALLBACK_SAY = table("transfer.callback")
 
 # The agent's fixed lines when a limit ends or interrupts a call.
-IDLE_PROMPT = {"de": "Sind Sie noch da?", "en": "Are you still there?", "es": "¿Sigue ahí?"}
-IDLE_GOODBYE = {"de": "Ich höre nichts mehr. Bitte rufen Sie gern noch einmal an. Auf Wiederhören!",
-                "en": "I can't hear you any more. Please call again any time. Goodbye!",
-                "es": "Ya no le oigo. Llámenos de nuevo cuando quiera. ¡Hasta luego!"}
-MAX_LENGTH_GOODBYE = {"de": "Wir haben die maximale Gesprächsdauer erreicht. Bitte rufen Sie noch einmal an. Auf Wiederhören!",
-                      "en": "We've reached the maximum length for one call. Please call again. Goodbye!",
-                      "es": "Hemos llegado a la duración máxima de una llamada. Llame de nuevo, por favor. ¡Hasta luego!"}
+IDLE_PROMPT = table("idle.prompt")
+IDLE_GOODBYE = table("idle.goodbye")
+MAX_LENGTH_GOODBYE = table("limit.max_length")
 
 
 def new_call_id() -> str:
@@ -165,6 +157,7 @@ class CallSession:
         self._wait_since = 0.0
         self._stt_stalls = 0                  # transcripts that never came, in a row
         self.failed_stage: str | None = None
+        self._announcements: list[str] = []   # things staff want the caller told while still on the line
         self._tz = ZoneInfo(menu.restaurant.timezone)
         self._now = now or (lambda: datetime.now(self._tz))
         self.store.create_call(self.id, channel=channel, engine=engine, phone=phone, language=language,
@@ -258,6 +251,9 @@ class CallSession:
                 self._transfer_sent = True
                 return "transfer", self.transfer_apology or ""
             return None
+        if self._announcements and not self.busy:
+            self.mark_activity()
+            return "say", self._announcements.pop(0)
         if self.busy or self._wait_stage or now - self._last_activity < self.limits.idle_seconds:
             return None
         if self._idle_prompted:
@@ -272,6 +268,10 @@ class CallSession:
         if self.transfer_pending is None:
             self.transfer_pending, self.transfer_apology = reason, apology
             self._transfer_asked = self._clock() - (TRANSFER_WAIT if immediately else 0)
+
+    def announce(self, words: str) -> None:
+        """Have the agent say `words` to the caller as soon as it has finished its sentence (staff's decision)."""
+        self._announcements.append(words)
 
     def callback_words(self) -> str:
         return CALLBACK_SAY.get(self.language, CALLBACK_SAY["en"])
@@ -464,15 +464,8 @@ class CallSession:
         self.stage = "confirmed"
         if created:
             self.events.publish("order", order=order)
-        clock = f"{pickup.hour}:{pickup.minute:02d}"
-        number = order["number"]
-        if self.language == "de":
-            return {"say": f"Danke, {name}. Ihre Bestellung {number} ist um {clock} Uhr abholbereit. Bis gleich!"}
-        if self.language == "es":
-            return {"say": f"Listo, {name}. Su pedido {number} estará listo a las {clock}. ¡Gracias!"}
-        hour = pickup.hour % 12 or 12
-        when = f"{hour}:{pickup.minute:02d} {'pm' if pickup.hour >= 12 else 'am'}"
-        return {"say": f"Thanks, {name}. Order {number} will be ready at {when}. See you soon!"}
+        return {"say": text(self.language, "order.confirmed", name=name, number=order["number"],
+                            clock=clock_text(pickup, self.language))}
 
     def _held_order(self) -> dict | None:
         return self.store.order(self.order["number"]) if self.stage == "staff" and self.order else None
@@ -492,14 +485,13 @@ class CallSession:
             self.events.publish("order", order=self.order)
 
     def _callback_notice(self, number: int) -> str:
-        if is_withheld(self.phone) and self.channel == "twilio":
-            how = ("The caller's number is withheld, so staff cannot call back: tell the caller a member of the team "
-                   "has to confirm this order, ask them to call again and ask for staff")
-        else:
-            how = "Staff will call the caller back on this number to confirm it: tell the caller that"
+        withheld = is_withheld(self.phone) and self.channel == "twilio"
+        how = ("The caller's number is withheld, so staff cannot call back." if withheld
+               else "Staff will call the caller back on this number.")
+        said = text(self.language, "held.withheld" if withheld else "held.callback")
         return (f"Order not confirmed. It is over the automatic limit and was passed to staff as order {number} "
-                f"(held, not in the kitchen). {how}, politely, then say goodbye. Do not say the order is confirmed "
-                "and do not give a pickup time.")
+                f"(held, not in the kitchen). {how} Tell the caller exactly this, in their language: \"{said}\" "
+                "Then say goodbye. Do not say the order is confirmed and do not give a pickup time.")
 
     def _hold_for_callback(self, name: str, reason: str) -> dict:
         """An order over the limits is stored as a held order (state 'callback') for staff to phone about; it never
@@ -576,9 +568,7 @@ class CallSession:
                 stop()
             self.store.update_call(self.id, recording=None)
             self.store.add_turn(self.id, self.ms(), "system", "Caller declined the recording", self.language)
-        say = {"de": "In Ordnung, der Anruf wird nicht aufgezeichnet.", "es": "De acuerdo, la llamada no se graba.",
-               "en": "Of course, this call isn't being recorded."}
-        return {"say": say.get(self.language, say["en"])}
+        return {"say": text(self.language, "recording.declined")}
 
     # ---- language and the end of the call ------------------------------------------------------------------------
 

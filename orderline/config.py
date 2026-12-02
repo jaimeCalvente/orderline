@@ -36,6 +36,7 @@ class Settings:
     staff_phone: str | None = None         # the restaurant's phone (E.164): callers who need a person are dialled here
     staff_sms_to: str | None = None        # where SMS tickets go when nobody answers; default: staff_phone
     transfer_dial_timeout: int = 25        # seconds the staff phone may ring
+    sms_to_callers: bool = False           # text the caller staff's decision on a held order when they have hung up
     public_url: str | None = None         # https URL Twilio can reach, for its webhook and media stream
     record_calls: bool = True
     # Login (M1). Production always requires it; only demo mode can skip it, see demo_open.
@@ -90,6 +91,7 @@ class Settings:
             staff_phone=env("ORDERLINE_STAFF_PHONE") or None,
             staff_sms_to=env("ORDERLINE_STAFF_SMS_TO") or None,
             transfer_dial_timeout=int(env("ORDERLINE_TRANSFER_DIAL_TIMEOUT", "25")),
+            sms_to_callers=_flag("ORDERLINE_SMS_TO_CALLERS", False),
             public_url=(env("ORDERLINE_PUBLIC_URL") or "").rstrip("/") or None,
             record_calls=_flag("ORDERLINE_RECORD_CALLS", True),
             demo_open=env("ORDERLINE_DEMO_OPEN", "local").strip().lower(),

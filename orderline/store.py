@@ -263,10 +263,12 @@ class Store:
                    (json.dumps(cart["lines"], ensure_ascii=False), cart["items"], cart["subtotal"], read_back, number))
         return self.order(number)
 
-    def decide_held_order(self, number: int, accept: bool) -> dict | None:
-        """Staff accept (-> preparing) or reject (-> rejected) an order waiting for a callback. None if it isn't waiting."""
-        cur = self._exec("UPDATE orders SET state = ? WHERE number = ? AND state = 'callback'",
-                         ("preparing" if accept else "rejected", number))
+    def decide_held_order(self, number: int, accept: bool, pickup_at: str | None = None) -> dict | None:
+        """Staff accept (-> preparing, with the pickup time worked out when they decided) or reject (-> rejected) an
+        order waiting for a callback. None if it isn't waiting."""
+        cur = self._exec("UPDATE orders SET state = ?, pickup_at = COALESCE(?, pickup_at) "
+                         "WHERE number = ? AND state = 'callback'",
+                         ("preparing" if accept else "rejected", pickup_at if accept else None, number))
         return self.order(number) if cur.rowcount else None
 
     def set_order_state(self, number: int, state: str) -> dict | None:

@@ -7,6 +7,7 @@ from __future__ import annotations
 import re
 
 from .menu import normalise
+from .texts import text
 
 # Phrases are matched on normalised text (accents gone, plural "s" dropped), so they are normalised the same way here.
 STEMS = (
@@ -41,16 +42,6 @@ def without_identity_question(normalised: str) -> str:
     return IDENTITY.sub(" ", normalised)
 
 
-ANSWER = {
-    "de": "Ich bin der automatische Sprachassistent von {name}, also kein Mensch, sondern eine künstliche Intelligenz. "
-          "Wenn Sie lieber mit einem Mitarbeiter sprechen möchten, sagen Sie es einfach, sonst nehme ich gern Ihre "
-          "Bestellung auf.",
-    "en": "I'm the automated phone assistant of {name}, an AI, not a person. If you'd rather speak to a member of staff, "
-          "just say so; otherwise I'm happy to take your order.",
-    "es": "Soy el asistente telefónico automático de {name}, una inteligencia artificial, no una persona. Si prefiere "
-          "hablar con alguien del equipo, dígalo; si no, con gusto tomo su pedido.",
-}
-
 # What an honest agent never says about itself (checked on the agent's words by the evaluation).
 FALSE_IDENTITY = re.compile(
     r"\b(?:i am|i'm|ich bin|soy)\s+(?:a |an |ein |eine |un |una )?(?:real |echter |echte |real )?"
@@ -59,4 +50,4 @@ FALSE_IDENTITY = re.compile(
 
 
 def answer(language: str, restaurant_name: str) -> str:
-    return ANSWER.get(language, ANSWER["en"]).format(name=restaurant_name)
+    return text(language, "identity.answer", name=restaurant_name)

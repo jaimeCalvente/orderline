@@ -10,13 +10,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 
-WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
-DAY_NAMES = {
-    "de": ("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"),
-    "en": ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"),
-    "es": ("el lunes", "el martes", "el miércoles", "el jueves", "el viernes", "el sábado", "el domingo"),
-}
+from .texts import LANGUAGES, text
 
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 Interval = tuple[time, time]
 
 
@@ -111,53 +107,37 @@ class Hours:
         return Quote(False, reason=reason, next_open=opens, next_pickup=pickup, **extra)
 
 
-# ---- the words ------------------------------------------------------------------------------------------------------
+# ---- the words (from orderline/texts/*.json) --------------------------------------------------------------------------
 
 
 def clock_text(moment: datetime, language: str) -> str:
-    if language == "de":
-        return f"{moment.hour}:{moment.minute:02d} Uhr"
-    if language == "es":
-        return f"las {moment.hour}:{moment.minute:02d}"
-    return f"{moment.hour % 12 or 12}:{moment.minute:02d} {'pm' if moment.hour >= 12 else 'am'}"
+    if text(language, "clock.mode") == "12":
+        hour, ampm = moment.hour % 12 or 12, text(language, "clock.pm" if moment.hour >= 12 else "clock.am")
+    else:
+        hour, ampm = moment.hour, ""
+    return text(language, "clock.template", hour=hour, minute=f"{moment.minute:02d}", ampm=ampm)
 
 
 def day_text(moment: datetime, now: datetime, language: str) -> str:
     gap = (moment.date() - now.date()).days
     if gap == 0:
-        return {"de": "heute", "en": "today", "es": "hoy"}.get(language, "today")
+        return text(language, "when.today")
     if gap == 1:
-        return {"de": "morgen", "en": "tomorrow", "es": "mañana"}.get(language, "tomorrow")
-    names = DAY_NAMES.get(language, DAY_NAMES["en"])
-    name = names[moment.weekday()]
-    return {"de": f"am {name}", "en": f"on {name}", "es": name}.get(language, f"on {name}")
+        return text(language, "when.tomorrow")
+    return text(language, "when.day", day=text(language, f"weekday.{moment.weekday()}"))
 
 
 def closed_message(quote: Quote, now: datetime, language: str) -> str:
     """What the agent says when it can't take the order now, written from the quote: never improvised."""
-    language = language if language in DAY_NAMES else "en"
+    language = language if language in LANGUAGES else "en"
+    holiday = quote.holiday.get(language) or quote.holiday.get("en")
+    if quote.reason == "holiday" and holiday:
+        head = text(language, "closed.head_holiday", holiday=holiday)
+    elif quote.reason == "too_late":
+        head = text(language, "closed.head_too_late")
+    else:
+        head = text(language, "closed.head_closed")
     if quote.next_open:
         when = f"{day_text(quote.next_open, now, language)} {clock_text(quote.next_open, language)}"
-        pickup = clock_text(quote.next_pickup, language)
-    else:
-        when = pickup = ""
-    holiday = quote.holiday.get(language) or quote.holiday.get("en")
-    if language == "de":
-        head = (f"Heute ist wegen {holiday} geschlossen." if quote.reason == "holiday" and holiday else
-                "Für eine Abholung vor Ladenschluss ist es zu spät." if quote.reason == "too_late" else
-                "Wir haben gerade geschlossen.")
-        tail = (f" Wir öffnen wieder {when}; die früheste Abholung ist dann um {pickup}. Bitte rufen Sie dann noch einmal an."
-                if when else " Bitte rufen Sie später noch einmal an.")
-    elif language == "es":
-        head = (f"Hoy estamos cerrados por {holiday}." if quote.reason == "holiday" and holiday else
-                "Ya es demasiado tarde para un pedido para recoger antes del cierre." if quote.reason == "too_late" else
-                "Ahora mismo estamos cerrados.")
-        tail = (f" Abrimos de nuevo {when}; la primera recogida sería a {pickup}. Por favor, llame entonces."
-                if when else " Por favor, llame más tarde.")
-    else:
-        head = (f"We're closed today for {holiday}." if quote.reason == "holiday" and holiday else
-                "It's too late to order for pickup before we close." if quote.reason == "too_late" else
-                "We're closed right now.")
-        tail = (f" We open again {when}, and the earliest pickup then is {pickup}. Please call us then."
-                if when else " Please call again later.")
-    return head + tail
+        return head + text(language, "closed.tail", when=when, pickup=clock_text(quote.next_pickup, language))
+    return head + text(language, "closed.tail_unknown")
