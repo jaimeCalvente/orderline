@@ -22,6 +22,7 @@ from .config import Settings
 from .demo import LiveDemo, seed_service
 from .events import EventBus
 from .menu import load_menu
+from .session import is_withheld
 from .store import ORDER_STATES, Store
 from .voice.routes import install_voice_routes
 
@@ -247,7 +248,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             order = orders.get(row["id"])
             out.append({k: row[k] for k in ("id", "started_at", "ended_at", "phone", "caller_name", "language", "channel",
                                             "languages", "stage", "outcome", "staff_reason", "demo", "engine")}
-                       | {"live": row["id"] in live, "order": order and order["number"],
+                       | {"phone_withheld": row["channel"] == "twilio" and is_withheld(row["phone"]),
+                          "live": row["id"] in live, "order": order and order["number"],
                           "subtotal": order and order["subtotal"], "items": row["cart"].get("items", 0)})
         return out
 
@@ -257,6 +259,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not row:
             raise HTTPException(404, "No such call")
         session = live.get(call_id)
+        row = {**row, "phone_withheld": row["channel"] == "twilio" and is_withheld(row["phone"])}
         return {"call": row, "live": session.snapshot() if session else None, "timeline": store.timeline(call_id),
                 "order": store.order_for_call(call_id), "target_ms": settings.target_ms}
 
@@ -272,7 +275,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/orders")
     def api_orders():
-        return store.orders(since=(now() - timedelta(hours=12)).isoformat(timespec="milliseconds"), limit=300)
+        orders = store.orders(since=(now() - timedelta(hours=12)).isoformat(timespec="milliseconds"), limit=300)
+        return [{**order, "phone_withheld": is_withheld(order["phone"])} for order in orders]
 
     @app.post("/api/orders/{number}/state")
     def api_order_state(number: int, body: OrderState):

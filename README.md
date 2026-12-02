@@ -140,6 +140,10 @@ uv run python -m orderline.users disable maria    # also ends her sessions; `ena
 uv run python -m orderline.users list
 ```
 
+### Limits
+
+The phone line protects itself: the media stream only opens with Twilio's signature and a single-use token that expires after two minutes; a call ends after 8 minutes (`ORDERLINE_MAX_CALL_SECONDS`) or after 20 s of silence following one prompt (`ORDERLINE_IDLE_SECONDS`); beyond `ORDERLINE_MAX_CONCURRENT_CALLS` (4) callers hear a short message and are hung up (a transfer to the restaurant comes with the staff-transfer work); orders over EUR 80 or 15 items are not confirmed by the agent but held as an order in state "callback" on the board's Orders page until staff have phoned the caller; calls with a withheld number work but are shown as "Withheld number". See `.env.example` for all settings.
+
 `python -m orderline.voice.call_eval` takes `--user` and reads the password from `ORDERLINE_PASSWORD` when the server isn't a local demo.
 
 Live calls from the browser, on your own machine:

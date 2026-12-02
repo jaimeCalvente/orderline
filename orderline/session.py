@@ -6,10 +6,13 @@ rules and the measurements are the same whichever engine is answering.
 
 from __future__ import annotations
 
+import re
 import time
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime, timedelta
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from .cart import Cart, CartError, spoken_confirmation
@@ -58,6 +61,43 @@ SPEAKABLE_TOOLS = {"add_item", "remove_item", "set_quantity", "set_size", "set_m
 
 STAGES = ("greeting", "taking", "read_back", "confirmed", "staff", "abandoned")
 
+# What the phone network shows when the caller hides the number: no digits at all ("anonymous"), or the digits Twilio
+# substitutes for the words ANONYMOUS, UNAVAILABLE, RESTRICTED, BLOCKED and PRIVATE on a phone keypad.
+WITHHELD_NUMBERS = {"266696687", "86282452253", "7378742833", "2562533", "774283"}
+
+
+def is_withheld(phone: str | None) -> bool:
+    """True when a phone call came without a usable caller number (so staff can't call the caller back)."""
+    if phone is None:
+        return False
+    digits = re.sub(r"\D", "", phone)
+    return not digits or digits in WITHHELD_NUMBERS
+
+
+@dataclass(frozen=True)
+class CallLimits:
+    """Abuse limits for one call (see Settings): how long it may last, how long it may be silent, how big an order the
+    agent may confirm on its own."""
+    max_call_seconds: int = 480
+    idle_seconds: int = 20
+    order_max_total: Decimal = Decimal("80")
+    order_max_items: int = 15
+
+    @classmethod
+    def from_settings(cls, settings) -> CallLimits:
+        return cls(settings.max_call_seconds, settings.idle_seconds, settings.order_max_total,
+                   settings.order_max_items)
+
+
+# The agent's fixed lines when a limit ends or interrupts a call.
+IDLE_PROMPT = {"de": "Sind Sie noch da?", "en": "Are you still there?", "es": "¿Sigue ahí?"}
+IDLE_GOODBYE = {"de": "Ich höre nichts mehr. Bitte rufen Sie gern noch einmal an. Auf Wiederhören!",
+                "en": "I can't hear you any more. Please call again any time. Goodbye!",
+                "es": "Ya no le oigo. Llámenos de nuevo cuando quiera. ¡Hasta luego!"}
+MAX_LENGTH_GOODBYE = {"de": "Wir haben die maximale Gesprächsdauer erreicht. Bitte rufen Sie noch einmal an. Auf Wiederhören!",
+                      "en": "We've reached the maximum length for one call. Please call again. Goodbye!",
+                      "es": "Hemos llegado a la duración máxima de una llamada. Llame de nuevo, por favor. ¡Hasta luego!"}
+
 
 def new_call_id() -> str:
     return "call_" + uuid.uuid4().hex[:12]
@@ -66,8 +106,10 @@ def new_call_id() -> str:
 class CallSession:
     def __init__(self, *, store: Store, menu: Menu, events: EventBus | None = None, channel: str, engine: str,
                  phone: str | None = None, language: str | None = None, call_id: str | None = None, demo: bool = False,
-                 clock: Callable[[], float] = time.monotonic, now: Callable[[], datetime] | None = None):
+                 clock: Callable[[], float] = time.monotonic, now: Callable[[], datetime] | None = None,
+                 limits: CallLimits | None = None):
         self.store, self.menu, self.events = store, menu, events or EventBus()
+        self.limits = limits or CallLimits()
         self.id = call_id or new_call_id()
         self.channel, self.engine, self.phone, self.demo = channel, engine, phone, demo
         language = language or menu.languages[0]
@@ -85,6 +127,10 @@ class CallSession:
         self.ended = False
         self._clock = clock
         self._started = clock()
+        self._last_activity = self._started
+        self._idle_prompted = False
+        self.busy = False          # the agent is speaking (or the pipeline says it is working): not "idle"
+        self.limit_hit: str | None = None   # "max_duration" or "idle" once a limit ended the call
         self._tz = ZoneInfo(menu.restaurant.timezone)
         self._now = now or (lambda: datetime.now(self._tz))
         self.store.create_call(self.id, channel=channel, engine=engine, phone=phone, language=language,
@@ -99,6 +145,7 @@ class CallSession:
     def snapshot(self) -> dict:
         return {
             "id": self.id, "phone": self.phone, "caller_name": self.customer_name, "channel": self.channel,
+            "phone_withheld": self.channel == "twilio" and is_withheld(self.phone),
             "engine": self.engine, "language": self.language, "languages": self.languages, "stage": self.stage,
             "cart": self.cart.as_dict(), "elapsed_ms": self.ms(), "ended": self.ended,
             "order": self.order["number"] if self.order else None,
@@ -120,7 +167,35 @@ class CallSession:
     def greeting(self) -> str:
         return self.menu.restaurant.greeting[self.language]
 
+    def mark_activity(self) -> None:
+        """Somebody spoke (or the caller started to): the call isn't idle."""
+        self._last_activity = self._clock()
+
+    def tick(self) -> tuple[str, str] | None:
+        """Called about once a second while the call runs. Returns None, ("say", words) for the one idle prompt, or
+        ("hangup", words) when the call has to end: the hard length limit, or silence that went on after the prompt."""
+        if self.ended or self.limit_hit:
+            return None
+        now = self._clock()
+        if now - self._started >= self.limits.max_call_seconds:
+            return self._limit("max_duration", MAX_LENGTH_GOODBYE)
+        if self.busy or now - self._last_activity < self.limits.idle_seconds:
+            return None
+        if self._idle_prompted:
+            return self._limit("idle", IDLE_GOODBYE)
+        self._idle_prompted = True
+        self._last_activity = now
+        return "say", IDLE_PROMPT.get(self.language, IDLE_PROMPT["en"])
+
+    def _limit(self, reason: str, goodbye: dict[str, str]) -> tuple[str, str]:
+        self.limit_hit = reason
+        why = "maximum call length reached" if reason == "max_duration" else "no answer after the idle prompt"
+        self.store.add_turn(self.id, self.ms(), "system", f"Call ended by the agent: {why}", self.language)
+        return "hangup", goodbye.get(self.language, goodbye["en"])
+
     def caller_said(self, text: str, language: str | None = None) -> int:
+        self.mark_activity()
+        self._idle_prompted = False
         if language and language != self.language:
             self.set_language(language)
         if (language or self.language) not in self.languages:
@@ -237,6 +312,12 @@ class CallSession:
         name = " ".join(customer_name.split())[:60]
         if not name or set(normalise(name).split()) <= NOT_A_NAME or len(name.split()) > 4:
             raise CartError(f"'{name}' isn't a name. Ask the caller which name the order is for.")
+        if self.stage == "staff" and self.order:   # already handed to staff for a callback
+            raise CartError(self._callback_notice(self.order["number"]))
+        reason = self.cart.needs_staff(self.limits.order_max_total, self.limits.order_max_items, self.menu.money)
+        if reason:
+            self.cart.check_read_back()   # a held order is still an order the caller heard read back
+            return self._hold_for_callback(name, reason)
         self.cart.confirm()
         self.customer_name = name
         pickup = self._now() + timedelta(minutes=self.menu.restaurant.pickup_minutes)
@@ -259,6 +340,33 @@ class CallSession:
         hour = pickup.hour % 12 or 12
         when = f"{hour}:{pickup.minute:02d} {'pm' if pickup.hour >= 12 else 'am'}"
         return {"say": f"Thanks, {name}. Order {number} will be ready at {when}. See you soon!"}
+
+    def _callback_notice(self, number: int) -> str:
+        if is_withheld(self.phone) and self.channel == "twilio":
+            how = ("The caller's number is withheld, so staff cannot call back: tell the caller a member of the team "
+                   "has to confirm this order, ask them to call again and ask for staff")
+        else:
+            how = "Staff will call the caller back on this number to confirm it: tell the caller that"
+        return (f"Order not confirmed. It is over the automatic limit and was passed to staff as order {number} "
+                f"(held, not in the kitchen). {how}, politely, then say goodbye. Do not say the order is confirmed "
+                "and do not give a pickup time.")
+
+    def _hold_for_callback(self, name: str, reason: str) -> dict:
+        """An order over the limits is stored as a held order (state 'callback') for staff to phone about; it never
+        reaches the kitchen on its own. The tool refuses, so the model can't announce a confirmation."""
+        self.customer_name = name
+        order, created = self.store.create_order(
+            call_id=self.id, idempotency_key=f"{self.id}:v{self.cart.version}:callback", customer_name=name,
+            phone=self.phone, language=self.language, cart=self.cart.as_dict(), read_back=self.cart.last_read_back,
+            pickup_at=self._now().isoformat(timespec="minutes"), state="callback",
+            created_at=self._now().isoformat(timespec="milliseconds"), demo=self.demo)
+        self.order = order
+        self.stage = "staff"
+        self.store.update_call(self.id, staff_reason=f"Order needs a staff callback: {reason}"[:200])
+        if created:
+            self.events.publish("order", order=order)
+        self._publish("staff", reason=reason)
+        raise CartError(self._callback_notice(order["number"]))
 
     def _tool_menu_info(self, question: str) -> dict:
         words = {w[:4] for w in normalise(question).split() if len(w) > 2} - STOPWORDS

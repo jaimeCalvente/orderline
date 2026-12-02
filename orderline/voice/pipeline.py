@@ -48,6 +48,7 @@ from ..config import Settings
 from ..prompt import instructions, state_note
 from ..session import SPEAKABLE_TOOLS, CallSession
 from ..tools import TOOLS
+from .limits import watch
 from .observer import CallObserver
 
 VAD_START_SECS = 0.2
@@ -268,9 +269,23 @@ async def _run(websocket: WebSocket, *, session: CallSession, settings: Settings
     if voices is not None:
         observer.on_turn_end = read_back_safety_net
 
+    async def say_limit_message(words: str) -> None:
+        session.agent_said(words)
+        send({"type": "agent", "text": words})
+        if voices is not None:   # the Realtime engine speaks only through the model; there the call just ends
+            await worker.queue_frame(TTSSpeakFrame(words))
+
+    async def hang_up() -> None:
+        await worker.queue_frame(EndFrame())   # queued behind the goodbye, so the caller hears it first
+
+    watchdog: list[asyncio.Task] = []
+
     @transport.event_handler("on_client_connected")
     async def connected(_transport, _client):
         live[session.id] = session
+        session.mark_activity()
+        watchdog.append(asyncio.get_running_loop().create_task(
+            watch(session, say=say_limit_message, hang_up=hang_up)))
         if recorder is not None:
             await recorder.start_recording()
         session.agent_said(session.greeting())
@@ -289,5 +304,7 @@ async def _run(websocket: WebSocket, *, session: CallSession, settings: Settings
     except Exception:
         logger.exception("call pipeline failed")
     finally:
+        for task in watchdog:
+            task.cancel()
         live.pop(session.id, None)
         session.end()

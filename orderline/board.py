@@ -73,7 +73,8 @@ def board(store, live_sessions: list, *, since: str, target_ms: int, timezone) -
     return {
         "calls": len(calls),
         "orders": len(orders),
-        "revenue": str(sum((Decimal(o["subtotal"]) for o in orders), Decimal("0"))),
+        "revenue": str(sum((Decimal(o["subtotal"]) for o in orders if o["state"] != "callback"), Decimal("0"))),
+        "callbacks": sum(1 for o in orders if o["state"] == "callback"),
         "needs_staff": sum(1 for s in live_sessions if s.stage == "staff"),
         "replies": summary,
         "slow_window": window,

@@ -71,7 +71,12 @@ export function elapsed(ms) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
+// No caller number at all, or the stand-ins phone networks send when a caller hides theirs: staff can't call back.
+const WITHHELD = new Set(["266696687", "86282452253", "7378742833", "2562533", "774283"]);
+export const isWithheld = (number) => !!number && (!/\d/.test(number) || WITHHELD.has(number.replace(/\D/g, "")));
+
 export function phone(number) {
+  if (isWithheld(number)) return "Withheld number";
   const berlin = /^\+49(30)(\d{5})(\d+)$/.exec(number || "");
   if (berlin) return `+49 ${berlin[1]} ${berlin[2]} ${berlin[3]}`;
   const german = /^\+49(\d{3,4})(\d+)$/.exec(number || "");

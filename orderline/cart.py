@@ -274,15 +274,29 @@ class Cart:
         self.last_read_back = read_back_text(self, language)
         return self.last_read_back
 
+    def needs_staff(self, max_total: Decimal, max_items: int, money=None) -> str | None:
+        """Why this order is too big for the agent to confirm alone (a staff callback is needed), or None."""
+        reasons = []
+        if self.subtotal > max_total:
+            reasons.append(f"total {money(self.subtotal, 'en') if money else self.subtotal} is over "
+                           f"{money(max_total, 'en') if money else max_total}")
+        if self.item_count > max_items:
+            reasons.append(f"{self.item_count} items is more than {max_items}")
+        return " and ".join(reasons) or None
+
     def confirm(self) -> None:
         """Called when the caller says yes to the read-back. Refuses if anything changed since."""
         if self.confirmed:
             return
+        self.check_read_back()
+        self.confirmed = True
+
+    def check_read_back(self) -> None:
+        """Raises unless this exact cart was read back (the caller's yes can only be to what they heard)."""
         if not self.lines:
             raise CartError("The cart is empty.")
         if self.read_back_version != self.version:
             raise CartError("The cart changed after the read-back. Call read_back again and wait for the caller's yes.")
-        self.confirmed = True
 
 
 NUMBERS_DE = ["null", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf",

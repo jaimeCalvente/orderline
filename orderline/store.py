@@ -81,7 +81,7 @@ CREATE TABLE IF NOT EXISTS orders (
     items INTEGER NOT NULL,
     subtotal TEXT NOT NULL,
     read_back TEXT NOT NULL,
-    state TEXT NOT NULL DEFAULT 'preparing',   -- preparing, ready, picked_up
+    state TEXT NOT NULL DEFAULT 'preparing',   -- callback, preparing, ready, picked_up
     demo INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS replies_at ON replies(at);
@@ -91,7 +91,8 @@ INSERT INTO sqlite_sequence(name, seq)
     SELECT 'orders', 1000 WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'orders');
 """
 
-ORDER_STATES = ("preparing", "ready", "picked_up")
+# "callback": an order over the agent's limits, held until staff have phoned the caller; it is not in the kitchen yet.
+ORDER_STATES = ("callback", "preparing", "ready", "picked_up")
 
 
 def now_iso() -> str:

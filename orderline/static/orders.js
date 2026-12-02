@@ -4,6 +4,7 @@ import { icon } from "./icons.js";
 import { shell } from "./shell.js";
 
 const COLUMNS = [
+  ["callback", "Needs a callback", "preparing", "Confirmed by phone"],
   ["preparing", "Preparing", "ready", "Mark ready"],
   ["ready", "Ready for pickup", "picked_up", "Picked up"],
   ["picked_up", "Picked up", null, null],
@@ -40,7 +41,8 @@ async function refresh() {
     h("span", {}, h("b", { class: "num" }, (byState.preparing || []).length), " preparing"),
     h("span", {}, h("b", { class: "num" }, (byState.ready || []).length), " ready"),
     h("span", {}, h("b", { class: "num" }, (byState.picked_up || []).length), " picked up today"));
-  $("#columns").replaceChildren(...COLUMNS.map(([state, label, next, action]) => {
+  // The callback column only appears while an order is held for staff to phone about.
+  $("#columns").replaceChildren(...COLUMNS.filter(([state]) => state !== "callback" || byState.callback).map(([state, label, next, action]) => {
     const list = byState[state] || [];
     const shown = state === "picked_up" ? list.slice(0, 8) : list;
     return h("section", { class: "col", "aria-label": label },

@@ -79,6 +79,8 @@ class CallObserver(BaseObserver):
         if not self._once(data):
             return
 
+        if isinstance(frame, (VADUserStartedSpeakingFrame, VADUserStoppedSpeakingFrame)):
+            self.session.mark_activity()   # the idle timer: somebody is talking
         if isinstance(frame, VADUserStartedSpeakingFrame):
             if self.bot_speaking:
                 self.barge_at = now - self.start_ns
@@ -120,9 +122,10 @@ class CallObserver(BaseObserver):
             if self.quiet_at is not None and self.text_at is not None:
                 self._record_reply(now)
         elif isinstance(frame, BotStartedSpeakingFrame):
-            self.bot_speaking = True
+            self.bot_speaking = self.session.busy = True
         elif isinstance(frame, BotStoppedSpeakingFrame):
-            self.bot_speaking = False
+            self.bot_speaking = self.session.busy = False
+            self.session.mark_activity()
             if self.barge_at is not None:
                 self.session.agent_interrupted(self.agent_turn, silence_ms=(now - self.barge_at) / NS)
                 self._send({"type": "interrupted"})

@@ -172,7 +172,7 @@ function tickets(data) {
   $("#tickets").replaceChildren(...(calls.length ? calls.map(ticket) : [h("p", { class: "empty" }, "No calls on the line right now.")]));
 }
 
-const STATE_LABEL = { preparing: "Preparing", ready: "Ready", picked_up: "Picked up" };
+const STATE_LABEL = { callback: "Needs callback", preparing: "Preparing", ready: "Ready", picked_up: "Picked up" };
 
 function queue(data) {
   const pending = data.live.filter((call) => call.stage === "read_back").map((call) =>
