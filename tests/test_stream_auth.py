@@ -26,7 +26,8 @@ def calls(monkeypatch):
     stand_in = types.SimpleNamespace(seen=[], voice_ready=False)
 
     async def run_call(websocket, *, session, **kwargs):
-        stand_in.seen.append({"phone": session.phone, "channel": session.channel})
+        stand_in.seen.append({"phone": session.phone, "channel": session.channel, "sid": session.call_sid,
+                              "can_transfer": kwargs.get("transfer") is not None})
         session.end()
 
     module = types.ModuleType("orderline.voice.pipeline")
@@ -123,7 +124,8 @@ def test_a_valid_signature_and_token_start_the_call_and_the_token_works_once(tmp
     calls.voice_ready = True
     token = stream_token(settings(tmp_path), "CA1")
     first = open_stream(c, headers=signed(), messages=[json.dumps({"event": "connected"}), start_message(token=token)])
-    assert first == 1000 and calls.seen == [{"phone": "+4915112345678", "channel": "twilio"}]
+    assert first == 1000 and calls.seen == [
+        {"phone": "+4915112345678", "channel": "twilio", "sid": "CA1", "can_transfer": True}]
     replay = open_stream(c, headers=signed(), messages=[start_message(token=token)])
     assert replay == 1008 and len(calls.seen) == 1
 

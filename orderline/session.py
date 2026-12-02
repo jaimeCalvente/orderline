@@ -24,6 +24,7 @@ from .menu import Menu, normalise
 from .prompt import LANGUAGE_NAMES
 from .store import Store
 from .tools import TOOL_NAMES
+from .transfer import CONNECTING
 
 # menu_info matches facts on the first four letters of each word ("opening" finds "Open"), plus a few synonyms.
 STOPWORDS = {"what", "your", "with", "have", "does", "that", "this", "which", "when", "much", "many", "they", "there",
@@ -92,6 +93,13 @@ class CallLimits:
                    settings.order_max_items)
 
 
+TRANSFER_WAIT = 8.0   # seconds a transfer waits for the agent to finish speaking
+
+# What the caller hears when staff can't be reached by phone right now (or no transfer is set up): a callback.
+CALLBACK_SAY = {"de": "Gern. Jemand aus dem Team ruft Sie in ein paar Minuten unter dieser Nummer zurück.",
+                "es": "De acuerdo. Una persona del equipo le llamará a este número en unos minutos.",
+                "en": "Sure. A member of the team will call you back on this number in a few minutes."}
+
 # The agent's fixed lines when a limit ends or interrupts a call.
 IDLE_PROMPT = {"de": "Sind Sie noch da?", "en": "Are you still there?", "es": "¿Sigue ahí?"}
 IDLE_GOODBYE = {"de": "Ich höre nichts mehr. Bitte rufen Sie gern noch einmal an. Auf Wiederhören!",
@@ -137,6 +145,12 @@ class CallSession:
         self._idle_prompted = False
         self.busy = False          # the agent is speaking (or the pipeline says it is working): not "idle"
         self.limit_hit: str | None = None   # "max_duration" or "idle" once a limit ended the call
+        self.call_sid: str | None = None     # Twilio's id for the live call, needed to move it to the staff phone
+        self.transfer_available = False      # a real transfer is configured (staff phone and Twilio credentials)
+        self.transfer_pending: str | None = None   # why the call is to be handed to staff, until the pipeline does it
+        self.transfer_apology: str | None = None   # said first when the agent itself failed
+        self._transfer_asked = 0.0
+        self._transfer_sent = False
         self._tz = ZoneInfo(menu.restaurant.timezone)
         self._now = now or (lambda: datetime.now(self._tz))
         self.store.create_call(self.id, channel=channel, engine=engine, phone=phone, language=language,
@@ -185,6 +199,12 @@ class CallSession:
         now = self._clock()
         if now - self._started >= self.limits.max_call_seconds:
             return self._limit("max_duration", MAX_LENGTH_GOODBYE)
+        if self.transfer_pending is not None:
+            # Hand over once the agent has finished its sentence (but never wait long for that).
+            if not self._transfer_sent and (not self.busy or now - self._transfer_asked >= TRANSFER_WAIT):
+                self._transfer_sent = True
+                return "transfer", self.transfer_apology or ""
+            return None
         if self.busy or now - self._last_activity < self.limits.idle_seconds:
             return None
         if self._idle_prompted:
@@ -192,6 +212,15 @@ class CallSession:
         self._idle_prompted = True
         self._last_activity = now
         return "say", IDLE_PROMPT.get(self.language, IDLE_PROMPT["en"])
+
+    def request_transfer(self, reason: str, apology: str | None = None) -> None:
+        """The call is to go to the restaurant's phone; the pipeline's watchdog does it when the agent has stopped talking."""
+        if self.transfer_pending is None:
+            self.transfer_pending, self.transfer_apology = reason, apology
+            self._transfer_asked = self._clock()
+
+    def callback_words(self) -> str:
+        return CALLBACK_SAY.get(self.language, CALLBACK_SAY["en"])
 
     def _limit(self, reason: str, goodbye: dict[str, str]) -> tuple[str, str]:
         self.limit_hit = reason
@@ -279,6 +308,7 @@ class CallSession:
     def _after_change(self, done: str) -> dict:
         if self.stage in ("greeting", "read_back"):
             self.stage = "taking"
+        self._sync_held()
         return {"done": done, "change": self.cart.change_record()}
 
     def spoken_for(self, results: list[tuple[str, dict]]) -> str | None:
@@ -313,19 +343,24 @@ class CallSession:
                        modifiers: list[str] | None = None) -> dict:
         if notice := self._closed_notice():
             raise CartError(notice)
+        self._guard_held()
         return self._after_change(self.cart.add_item(item, quantity, size, modifiers))
 
     def _tool_remove_item(self, item: str | None = None, line: int | None = None) -> dict:
+        self._guard_held()
         return self._after_change(self.cart.remove_item(item, line))
 
     def _tool_set_quantity(self, quantity: int, item: str | None = None, line: int | None = None) -> dict:
+        self._guard_held()
         return self._after_change(self.cart.set_quantity(quantity, item, line))
 
     def _tool_set_size(self, size: str, item: str | None = None, line: int | None = None) -> dict:
+        self._guard_held()
         return self._after_change(self.cart.set_size(size, item, line))
 
     def _tool_set_modifier(self, modifier: str, on: bool = True, item: str | None = None,
                            line: int | None = None) -> dict:
+        self._guard_held()
         return self._after_change(self.cart.set_modifier(modifier, on, item, line))
 
     def _tool_read_back(self, again: bool = False) -> dict:
@@ -333,9 +368,12 @@ class CallSession:
             # Small models sometimes answer "yes, it's for Jen" with a second read-back of the same cart.
             raise CartError("This exact cart was already read back. If the caller agreed, call confirm_order with "
                             "their name now; if they asked to hear it again, call read_back with again=true.")
+        self._guard_held()
         say = self.cart.read_back(self.language)
+        self._sync_held()
         self._utterances_at_read_back = len(self.caller_words)
-        self.stage = "read_back"
+        if self.stage != "staff":
+            self.stage = "read_back"
         return {"say": say, "subtotal": str(self.cart.subtotal)}
 
     def _tool_confirm_order(self, customer_name: str) -> dict:
@@ -379,6 +417,23 @@ class CallSession:
         hour = pickup.hour % 12 or 12
         when = f"{hour}:{pickup.minute:02d} {'pm' if pickup.hour >= 12 else 'am'}"
         return {"say": f"Thanks, {name}. Order {number} will be ready at {when}. See you soon!"}
+
+    def _held_order(self) -> dict | None:
+        return self.store.order(self.order["number"]) if self.stage == "staff" and self.order else None
+
+    def _guard_held(self) -> None:
+        held = self._held_order()
+        if held and held["state"] != "callback":
+            raise CartError("Staff already decided on this order, so it can't be changed here. Tell the caller a member "
+                            "of the team will phone them.")
+
+    def _sync_held(self) -> None:
+        """The caller changed the cart after the order was held for a callback: the held order follows the cart, so
+        staff always see what the caller wants now, not what they asked for first."""
+        held = self._held_order()
+        if held and held["state"] == "callback":
+            self.order = self.store.update_held_order(held["number"], self.cart.as_dict(), self.cart.last_read_back)
+            self.events.publish("order", order=self.order)
 
     def _callback_notice(self, number: int) -> str:
         if is_withheld(self.phone) and self.channel == "twilio":
@@ -452,13 +507,10 @@ class CallSession:
         self.stage = "staff"
         self.store.update_call(self.id, staff_reason=reason[:200])
         self._publish("staff", reason=reason)
-        # The demo has no staff phone to transfer to, so it promises a call back; a deployment would bridge the call
-        # to the restaurant's line here (Twilio <Dial>).
-        if self.language == "de":
-            return {"say": "Gern. Jemand aus dem Team ruft Sie in ein paar Minuten unter dieser Nummer zurück."}
-        if self.language == "es":
-            return {"say": "De acuerdo. Una persona del equipo le llamará a este número en unos minutos."}
-        return {"say": "Sure. A member of the team will call you back on this number in a few minutes."}
+        if self.transfer_available:   # the pipeline's watchdog dials the restaurant once this sentence is spoken
+            self.request_transfer(reason)
+            return {"say": CONNECTING.get(self.language, CONNECTING["en"])}
+        return {"say": self.callback_words()}
 
     def _tool_decline_recording(self) -> dict:
         """The caller doesn't want the call recorded: stop and discard the recording, keep taking the order."""

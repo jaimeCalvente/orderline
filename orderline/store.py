@@ -81,7 +81,7 @@ CREATE TABLE IF NOT EXISTS orders (
     items INTEGER NOT NULL,
     subtotal TEXT NOT NULL,
     read_back TEXT NOT NULL,
-    state TEXT NOT NULL DEFAULT 'preparing',   -- callback, preparing, ready, picked_up
+    state TEXT NOT NULL DEFAULT 'preparing',   -- callback, preparing, ready, picked_up, rejected
     demo INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS replies_at ON replies(at);
@@ -92,7 +92,7 @@ INSERT INTO sqlite_sequence(name, seq)
 """
 
 # "callback": an order over the agent's limits, held until staff have phoned the caller; it is not in the kitchen yet.
-ORDER_STATES = ("callback", "preparing", "ready", "picked_up")
+ORDER_STATES = ("callback", "preparing", "ready", "picked_up", "rejected")
 
 
 def now_iso() -> str:
@@ -255,6 +255,19 @@ class Store:
     def order_for_call(self, call_id: str) -> dict | None:
         row = self._one("SELECT * FROM orders WHERE call_id = ? ORDER BY number DESC LIMIT 1", (call_id,))
         return self._order_row(row) if row else None
+
+    def update_held_order(self, number: int, cart: dict, read_back: str) -> dict | None:
+        """The caller changed the cart after an order was held for a callback: bring the held order up to date. Only
+        an order still waiting for staff (state 'callback') is touched."""
+        self._exec("UPDATE orders SET lines = ?, items = ?, subtotal = ?, read_back = ? WHERE number = ? AND state = 'callback'",
+                   (json.dumps(cart["lines"], ensure_ascii=False), cart["items"], cart["subtotal"], read_back, number))
+        return self.order(number)
+
+    def decide_held_order(self, number: int, accept: bool) -> dict | None:
+        """Staff accept (-> preparing) or reject (-> rejected) an order waiting for a callback. None if it isn't waiting."""
+        cur = self._exec("UPDATE orders SET state = ? WHERE number = ? AND state = 'callback'",
+                         ("preparing" if accept else "rejected", number))
+        return self.order(number) if cur.rowcount else None
 
     def set_order_state(self, number: int, state: str) -> dict | None:
         if state not in ORDER_STATES:

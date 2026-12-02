@@ -8,6 +8,7 @@ const COLUMNS = [
   ["preparing", "Preparing", "ready", "Mark ready"],
   ["ready", "Ready for pickup", "picked_up", "Picked up"],
   ["picked_up", "Picked up", null, null],
+  ["rejected", "Rejected", null, null],
 ];
 
 function slip(order, next, action) {
@@ -16,7 +17,17 @@ function slip(order, next, action) {
     h("b", {}, line.size_name && !["regular", "normal"].includes(line.size_name) ? `${line.name}, ${line.size_name}` : line.name),
     h("span", { class: "p num" }, money(line.total)),
     line.modifiers.length ? h("small", {}, line.modifiers.join(", ")) : null));
-  const button = next
+  // An order the agent held because it is too big to confirm alone: staff phone the caller, then accept or reject it.
+  const decide = (decision) => async (event) => {
+    event.currentTarget.disabled = true;
+    await api(`/api/orders/${order.number}/decision`, { method: "POST", body: { decision } });
+    refresh();
+  };
+  const button = order.state === "callback"
+    ? h("span", { class: "acts" },
+      h("button", { class: "btn sm", type: "button", onclick: decide("reject") }, "Reject"),
+      h("button", { class: "btn sm primary", type: "button", onclick: decide("accept") }, icon("check", "s"), "Accept"))
+    : next
     ? h("button", { class: `btn sm${next === "ready" ? " primary" : ""}`, type: "button",
       onclick: async (event) => {
         event.currentTarget.disabled = true;
@@ -41,8 +52,8 @@ async function refresh() {
     h("span", {}, h("b", { class: "num" }, (byState.preparing || []).length), " preparing"),
     h("span", {}, h("b", { class: "num" }, (byState.ready || []).length), " ready"),
     h("span", {}, h("b", { class: "num" }, (byState.picked_up || []).length), " picked up today"));
-  // The callback column only appears while an order is held for staff to phone about.
-  $("#columns").replaceChildren(...COLUMNS.filter(([state]) => state !== "callback" || byState.callback).map(([state, label, next, action]) => {
+  // The callback and rejected columns only appear when they have orders.
+  $("#columns").replaceChildren(...COLUMNS.filter(([state]) => !["callback", "rejected"].includes(state) || byState[state]).map(([state, label, next, action]) => {
     const list = byState[state] || [];
     const shown = state === "picked_up" ? list.slice(0, 8) : list;
     return h("section", { class: "col", "aria-label": label },

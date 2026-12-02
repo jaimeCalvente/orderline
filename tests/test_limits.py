@@ -228,7 +228,7 @@ def test_held_orders_are_marked_on_the_board_and_not_counted_as_revenue(tmp_path
     (order,) = c.get("/api/orders").json()
     assert order["state"] == "callback"
     # Staff phone the caller, then release the order to the kitchen.
-    assert c.post(f"/api/orders/{order['number']}/state", json={"state": "preparing"}).json()["state"] == "preparing"
+    assert c.post(f"/api/orders/{order['number']}/decision", json={"decision": "accept"}).json()["state"] == "preparing"
     assert c.get("/api/board").json()["revenue"] == "60.00"
 
 

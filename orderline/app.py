@@ -42,6 +42,10 @@ class LoginRequired(Exception):
     pass
 
 
+class Decision(BaseModel):
+    decision: str   # accept or reject
+
+
 class Credentials(BaseModel):
     username: str
     password: str
@@ -283,10 +287,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         orders = store.orders(since=(now() - timedelta(hours=12)).isoformat(timespec="milliseconds"), limit=300)
         return [{**order, "phone_withheld": is_withheld(order["phone"])} for order in orders]
 
+    @app.post("/api/orders/{number}/decision")
+    def api_order_decision(number: int, body: Decision, request: Request):
+        """Staff accept or reject an order the agent held for a callback (too big to confirm on its own)."""
+        if body.decision not in ("accept", "reject"):
+            raise HTTPException(422, "Decision must be accept or reject")
+        order = store.decide_held_order(number, body.decision == "accept")
+        if not order:
+            raise HTTPException(409, "This order is not waiting for staff")
+        events.publish("order", order=order, decided_by=request.state.user)
+        return order
+
     @app.post("/api/orders/{number}/state")
     def api_order_state(number: int, body: OrderState):
         if body.state not in ORDER_STATES:
             raise HTTPException(422, f"State must be one of {', '.join(ORDER_STATES)}")
+        current = store.order(number)
+        if current and (current["state"] == "callback" or body.state in ("callback", "rejected")):
+            raise HTTPException(409, "Orders waiting for staff are accepted or rejected, see /decision")
         order = store.set_order_state(number, body.state)
         if not order:
             raise HTTPException(404, "No such order")

@@ -21,6 +21,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import Response
 
 from ..session import CallLimits, CallSession
+from ..transfer import Transfers
 
 
 def voice_available(settings, languages: list[str] | tuple[str, ...] = ("en",)) -> dict:
@@ -134,8 +135,15 @@ BUSY_MESSAGE = {
 }
 
 
+BUSY_TRANSFER = {
+    "de": "Entschuldigung, gerade sind alle unsere Leitungen belegt. Ich verbinde Sie mit einem Mitarbeiter.",
+    "en": "Sorry, all our assistants are busy right now. I'm connecting you with a member of staff.",
+    "es": "Lo sentimos, todas nuestras líneas están ocupadas. Le paso con una persona del equipo.",
+}
+
+
 def busy_twiml(language: str) -> str:
-    # TODO(phase 2, M5): bridge the caller to the restaurant's own phone (<Dial>) instead of hanging up.
+    """Without a staff phone to dial: a short message and a clean hang-up."""
     text = BUSY_MESSAGE.get(language, BUSY_MESSAGE["en"])
     return ('<?xml version="1.0" encoding="UTF-8"?><Response>'
             f"<Say language={quoteattr(SAY_LANGUAGES.get(language, 'en-US'))}>{text}</Say><Hangup/></Response>")
@@ -145,6 +153,7 @@ def install_voice_routes(app: FastAPI) -> None:
     settings = app.state.settings
     pending: dict[str, float] = {}   # call SIDs answered with a stream but not yet connected, with their deadline
     used_tokens: dict[str, float] = {}
+    transfers = app.state.transfers = Transfers(settings, app.state.store, app.state.events)
 
     def calls_in_progress() -> int:
         now = time.monotonic()
@@ -152,10 +161,13 @@ def install_voice_routes(app: FastAPI) -> None:
             del pending[sid]
         return len(app.state.live) + len(pending)
 
-    def new_session(channel: str, phone: str | None) -> CallSession:
-        return CallSession(store=app.state.store, menu=app.state.menu, events=app.state.events, channel=channel,
-                           engine=settings.engine, phone=phone, now=app.state.now,
-                           limits=CallLimits.from_settings(settings))
+    def new_session(channel: str, phone: str | None, call_sid: str | None = None) -> CallSession:
+        session = CallSession(store=app.state.store, menu=app.state.menu, events=app.state.events, channel=channel,
+                              engine=settings.engine, phone=phone, now=app.state.now,
+                              limits=CallLimits.from_settings(settings))
+        session.call_sid = call_sid
+        session.transfer_available = channel == "twilio" and transfers.available
+        return session
 
     @app.get("/api/voice")
     def api_voice():
@@ -190,7 +202,13 @@ def install_voice_routes(app: FastAPI) -> None:
             raise HTTPException(403, "Bad Twilio signature")
         call_sid = form.get("CallSid", "")
         if calls_in_progress() >= settings.max_concurrent_calls:
-            return Response(busy_twiml(app.state.menu.languages[0]), media_type="application/xml")
+            language = app.state.menu.languages[0]
+            if transfers.available:   # extra callers are put through to the restaurant's own phone
+                twiml = transfers.dial_twiml(language, caller=form.get("From"), why="all lines busy",
+                                             intro=BUSY_TRANSFER.get(language, BUSY_TRANSFER["en"]))
+            else:
+                twiml = busy_twiml(language)
+            return Response(twiml, media_type="application/xml")
         pending[call_sid] = time.monotonic() + settings.stream_token_ttl
         stream = settings.public_url.replace("https://", "wss://", 1) + "/twilio/stream"
         caller = form.get("From", "")
@@ -200,6 +218,22 @@ def install_voice_routes(app: FastAPI) -> None:
             f"<Parameter name=\"token\" value={quoteattr(stream_token(settings, call_sid))}/></Stream>"
             "</Connect></Response>"
         )
+        return Response(twiml, media_type="application/xml")
+
+    @app.post("/twilio/transfer-result")
+    async def twilio_transfer_result(request: Request):
+        """Twilio calls this when the dial to the staff phone ends: hang up if staff answered, else SMS ticket."""
+        if not settings.twilio_auth_token or not settings.public_url:
+            raise HTTPException(503, "Set TWILIO_AUTH_TOKEN and ORDERLINE_PUBLIC_URL to take phone calls.")
+        form = {k: str(v) for k, v in (await request.form()).items()}
+        url = f"{settings.public_url}{request.url.path}" + (f"?{request.url.query}" if request.url.query else "")
+        expected = twilio_signature(settings.twilio_auth_token, url, form)
+        if not hmac.compare_digest(expected, request.headers.get("X-Twilio-Signature", "")):
+            raise HTTPException(403, "Bad Twilio signature")
+        query = request.query_params
+        twiml = await transfers.result(form.get("DialCallStatus", ""), call_id=query.get("call"),
+                                       caller=query.get("from"), why=query.get("why"),
+                                       language=query.get("lang") or app.state.menu.languages[0])
         return Response(twiml, media_type="application/xml")
 
     @app.websocket("/twilio/stream")
@@ -232,8 +266,8 @@ def install_voice_routes(app: FastAPI) -> None:
         from .pipeline import run_call
 
         serializer = make_twilio_serializer(start.get("streamSid", ""), call_sid)
-        session = new_session("twilio", parameters.get("from") or None)
+        session = new_session("twilio", parameters.get("from") or None, call_sid)
         await run_call(websocket, session=session, settings=settings, serializer=serializer, in_rate=8000,
-                       out_rate=8000, live=app.state.live)
+                       out_rate=8000, live=app.state.live, transfer=transfers.start)
         with contextlib.suppress(RuntimeError):   # normally the pipeline's transport has closed it already
             await websocket.close()

@@ -176,15 +176,16 @@ def build_realtime_service(settings: Settings, session: CallSession):
 
 
 async def run_call(websocket: WebSocket, *, session: CallSession, settings: Settings, serializer: FrameSerializer,
-                   in_rate: int, out_rate: int, live: dict) -> None:
-    """Run the call until the caller hangs up. The session is registered as live for the board while it runs."""
+                   in_rate: int, out_rate: int, live: dict, transfer=None) -> None:
+    """Run the call until the caller hangs up. The session is registered as live for the board while it runs.
+    `transfer(session, apology)` moves the live call to the restaurant's phone (None: no transfer in this setup)."""
     async with aiohttp.ClientSession() as http:
         await _run(websocket, session=session, settings=settings, serializer=serializer, in_rate=in_rate,
-                   out_rate=out_rate, live=live, http=http)
+                   out_rate=out_rate, live=live, http=http, transfer=transfer)
 
 
 async def _run(websocket: WebSocket, *, session: CallSession, settings: Settings, serializer: FrameSerializer,
-               in_rate: int, out_rate: int, live: dict, http: aiohttp.ClientSession) -> None:
+               in_rate: int, out_rate: int, live: dict, http: aiohttp.ClientSession, transfer=None) -> None:
     transport = FastAPIWebsocketTransport(websocket=websocket, params=FastAPIWebsocketParams(
         audio_in_enabled=True, audio_out_enabled=True, add_wav_header=False, serializer=serializer))
     context = LLMContext(messages=[{"role": "assistant", "content": session.greeting()}], tools=tools_schema())
@@ -291,6 +292,9 @@ async def _run(websocket: WebSocket, *, session: CallSession, settings: Settings
     async def hang_up() -> None:
         await worker.queue_frame(EndFrame())   # queued behind the goodbye, so the caller hears it first
 
+    async def to_staff(apology: str | None) -> bool:
+        return bool(transfer and await transfer(session, apology))
+
     watchdog: list[asyncio.Task] = []
 
     @transport.event_handler("on_client_connected")
@@ -298,7 +302,7 @@ async def _run(websocket: WebSocket, *, session: CallSession, settings: Settings
         live[session.id] = session
         session.mark_activity()
         watchdog.append(asyncio.get_running_loop().create_task(
-            watch(session, say=say_limit_message, hang_up=hang_up)))
+            watch(session, say=say_limit_message, hang_up=hang_up, transfer=to_staff)))
         if recorder is not None:
             await recorder.start_recording()
         session.agent_said(session.greeting())

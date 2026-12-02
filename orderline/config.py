@@ -30,6 +30,12 @@ class Settings:
     openai_api_key: str | None = None
     openai_realtime_model: str = "gpt-realtime"
     twilio_auth_token: str | None = None
+    twilio_account_sid: str | None = None  # for the REST API: moving a live call to the staff phone, SMS tickets
+    twilio_from: str | None = None         # the Twilio number SMS tickets are sent from
+    twilio_api_base: str = "https://api.twilio.com"
+    staff_phone: str | None = None         # the restaurant's phone (E.164): callers who need a person are dialled here
+    staff_sms_to: str | None = None        # where SMS tickets go when nobody answers; default: staff_phone
+    transfer_dial_timeout: int = 25        # seconds the staff phone may ring
     public_url: str | None = None         # https URL Twilio can reach, for its webhook and media stream
     record_calls: bool = True
     # Login (M1). Production always requires it; only demo mode can skip it, see demo_open.
@@ -72,6 +78,12 @@ class Settings:
             openai_api_key=env("OPENAI_API_KEY") or None,
             openai_realtime_model=env("ORDERLINE_REALTIME_MODEL", "gpt-realtime"),
             twilio_auth_token=env("TWILIO_AUTH_TOKEN") or None,
+            twilio_account_sid=env("TWILIO_ACCOUNT_SID") or None,
+            twilio_from=env("ORDERLINE_TWILIO_NUMBER") or None,
+            twilio_api_base=env("ORDERLINE_TWILIO_API_BASE", "https://api.twilio.com"),
+            staff_phone=env("ORDERLINE_STAFF_PHONE") or None,
+            staff_sms_to=env("ORDERLINE_STAFF_SMS_TO") or None,
+            transfer_dial_timeout=int(env("ORDERLINE_TRANSFER_DIAL_TIMEOUT", "25")),
             public_url=(env("ORDERLINE_PUBLIC_URL") or "").rstrip("/") or None,
             record_calls=_flag("ORDERLINE_RECORD_CALLS", True),
             demo_open=env("ORDERLINE_DEMO_OPEN", "local").strip().lower(),

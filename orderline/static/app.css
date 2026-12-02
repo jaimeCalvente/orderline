@@ -339,4 +339,5 @@ kbd { font: 600 11px/1 var(--font); color: var(--muted); border: 1px solid var(-
 .login label { display: grid; gap: 4px; font-weight: 500; color: var(--ink); font-size: var(--fs-sm); }
 .login input { height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); font: inherit; background: var(--panel); color: var(--ink); }
 .login .error { color: var(--accent-dark); background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: var(--radius-sm); padding: 8px 10px; font-size: var(--fs-sm); }
+.slip footer .acts { margin-left: auto; display: flex; gap: 6px; }
 .top .right .link { background: none; border: 0; padding: 0; color: var(--muted); text-decoration: underline; font-size: var(--fs-sm); }
