@@ -34,7 +34,7 @@ def test_a_healthy_agent_gets_the_call_and_an_unhealthy_one_sends_it_to_the_rest
     c.app.state.health_check = lambda: False
     twiml = ring(c, "CA2").text
     assert "<Connect>" not in twiml and "<Dial " in twiml and "<Number>+4930123456</Number>" in twiml
-    assert UNAVAILABLE_TRANSFER["de"] in twiml and "why=agent+unavailable" in twiml
+    assert UNAVAILABLE_TRANSFER["de"] in twiml and "transfer-result?t=" in twiml and "+4915112345678" not in twiml
     assert not c.app.state.live
 
 
@@ -83,7 +83,7 @@ def test_twilios_fallback_url_dials_the_restaurant(tmp_path):
     form = {"CallSid": "CA1", "From": "+4915112345678"}
     assert c.post("/twilio/fallback", data=form, headers={"X-Twilio-Signature": "wrong"}).status_code == 403
     twiml = ring(c, path="/twilio/fallback").text
-    assert "<Dial " in twiml and "why=voice+webhook+failed" in twiml
+    assert "<Dial " in twiml and "transfer-result?t=" in twiml and "4915112345678" not in twiml
     plain = webhook_client(tmp_path / "plain", staff_phone=None)
     assert "<Hangup/>" in ring(plain, path="/twilio/fallback").text
 

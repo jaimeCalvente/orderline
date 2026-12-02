@@ -294,8 +294,7 @@ def install_voice_routes(app: FastAPI) -> None:
             raise HTTPException(403, "Bad Twilio signature")
         query = request.query_params
         twiml = await transfers.result(form.get("DialCallStatus", ""), call_id=query.get("call"),
-                                       caller=query.get("from"), why=query.get("why"),
-                                       language=query.get("lang") or app.state.menu.languages[0])
+                                       ticket=query.get("t"), language=app.state.menu.languages[0])
         return Response(twiml, media_type="application/xml")
 
     @app.websocket("/twilio/stream")

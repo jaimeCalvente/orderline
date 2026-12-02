@@ -8,6 +8,8 @@ SMS ticket with who called and what they wanted. Plain httpx against the REST AP
 from __future__ import annotations
 
 import logging
+import secrets
+import time
 from urllib.parse import urlencode
 from xml.sax.saxutils import escape, quoteattr
 
@@ -26,6 +28,7 @@ NOBODY = {"de": "Leider ist gerade niemand erreichbar. Wir haben Ihre Nachricht 
           "es": "Lo sentimos, ahora mismo no hay nadie disponible. Hemos anotado su llamada y le devolveremos la "
                 "llamada lo antes posible. ¡Hasta luego!"}
 ANSWERED = {"completed", "answered"}
+TICKET_TTL = 3600.0   # seconds a transfer ticket lives
 
 
 def say(text: str, language: str) -> str:
@@ -64,6 +67,21 @@ class Transfers:
     def __init__(self, settings, store, events, rest: TwilioRest | None = None):
         self.settings, self.store, self.events = settings, store, events
         self.rest = rest or TwilioRest(settings)
+        # Short-lived transfer tickets: what a dial's callback needs to know about a call that has no session. Only the
+        # ticket's random id goes into the callback URL, so phone numbers never end up in Twilio or proxy logs.
+        self._tickets: dict[str, dict] = {}
+
+    def new_ticket(self, caller: str | None, why: str, language: str) -> str:
+        now = time.monotonic()
+        for old in [t for t, v in self._tickets.items() if v["expires"] < now]:
+            del self._tickets[old]
+        ticket_id = secrets.token_urlsafe(12)
+        self._tickets[ticket_id] = {"caller": caller, "why": why, "language": language, "expires": now + TICKET_TTL}
+        return ticket_id
+
+    def ticket(self, ticket_id: str | None) -> dict | None:
+        found = self._tickets.get(ticket_id or "")
+        return found if found and found["expires"] >= time.monotonic() else None
 
     @property
     def available(self) -> bool:
@@ -74,9 +92,9 @@ class Transfers:
     def dial_twiml(self, language: str, *, call_id: str | None = None, caller: str | None = None,
                    why: str | None = None, intro: str | None = None) -> str:
         """TwiML that says `intro` and dials the staff phone; the result comes back to /twilio/transfer-result, with
-        the call (when there is a session for it) or the caller's number and the reason (when there isn't one yet)."""
+        the call (when there is a session for it) or a server-side ticket id (when there isn't one yet)."""
         s = self.settings
-        query = urlencode({k: v for k, v in (("call", call_id), ("from", caller), ("why", why), ("lang", language)) if v})
+        query = urlencode({"call": call_id} if call_id else {"t": self.new_ticket(caller, why or "", language)})
         action = f"{s.public_url}/twilio/transfer-result?{query}"
         return response(
             say(intro, language) if intro else "",
@@ -109,11 +127,13 @@ class Transfers:
                             session.language)
         return True
 
-    async def result(self, dial_status: str, *, call_id: str | None = None, caller: str | None = None,
-                     why: str | None = None, language: str = "en") -> str:
+    async def result(self, dial_status: str, *, call_id: str | None = None, ticket: str | None = None,
+                     language: str = "en") -> str:
         """The dial's outcome: hang up if staff talked to the caller; otherwise tell the caller and send an SMS ticket."""
         row = self.store.call(call_id) if call_id else None
-        language = row["language"] if row else language
+        known = self.ticket(ticket)
+        caller, why = (known["caller"], known["why"]) if known else (None, None)
+        language = row["language"] if row else (known["language"] if known else language)
         if dial_status in ANSWERED:
             return response("<Hangup/>")
         reason = f"{why + ': ' if why else ''}nobody answered ({dial_status or 'unknown'})"

@@ -124,10 +124,31 @@ def test_when_staff_answered_nothing_more_happens():
     assert "<Hangup/>" in twiml and "<Say" not in twiml and twilio.requests == []
 
 
-def test_a_ticket_for_a_call_without_a_session_uses_what_the_dial_url_carried():
+def test_a_ticket_for_a_call_without_a_session_comes_from_the_server_side_transfer_ticket():
     t, twilio, _ = transfers()
-    asyncio.run(t.result("busy", caller="+4915155555", why="all lines busy", language="de"))
-    assert "all lines busy: nobody answered (busy)" in twilio.form()["Body"] and "+4915155555" in twilio.form()["Body"]
+    twiml = t.dial_twiml("de", caller="+4915155555", why="all lines busy").replace("&amp;", "&")
+    assert "+4915155555" not in twiml and "4915155555" not in twiml and "busy" not in twiml.split("action=")[1].split(" ")[0]
+    ticket_id = twiml.split("transfer-result?t=")[1].split('"')[0]
+    answer = asyncio.run(t.result("busy", ticket=ticket_id))
+    assert NOBODY["de"] in answer          # the ticket carried the language
+    body = twilio.form()["Body"]
+    assert "all lines busy: nobody answered (busy)" in body and "+4915155555" in body
+
+
+def test_transfer_tickets_expire_and_unknown_ones_are_harmless(monkeypatch):
+    import time as _time
+
+    from orderline import transfer as module
+
+    t, twilio, _ = transfers()
+    ticket_id = t.new_ticket("+4915155555", "busy", "en")
+    assert t.ticket(ticket_id)["caller"] == "+4915155555"
+    now = _time.monotonic()
+    monkeypatch.setattr(module.time, "monotonic", lambda: now + module.TICKET_TTL + 1)
+    assert t.ticket(ticket_id) is None
+    asyncio.run(t.result("no-answer", ticket=ticket_id))
+    assert "+4915155555" not in twilio.form()["Body"] and "number withheld" in twilio.form()["Body"]
+    assert t.ticket("made-up") is None
 
 
 # ---- the route Twilio calls when the dial ends --------------------------------------------------------------------------
@@ -138,7 +159,7 @@ def test_the_dial_result_route_checks_twilios_signature(tmp_path):
     twilio = FakeTwilio()
     c.app.state.transfers.rest = TwilioRest(c.app.state.settings,
                                             http=httpx.AsyncClient(transport=httpx.MockTransport(twilio)))
-    path = "/twilio/transfer-result?from=%2B4915155555&why=all+lines+busy&lang=en"
+    path = "/twilio/transfer-result?t=" + c.app.state.transfers.new_ticket("+4915155555", "all lines busy", "en")
     form = {"DialCallStatus": "no-answer"}
     assert c.post(path, data=form, headers={"X-Twilio-Signature": "wrong"}).status_code == 403
     assert twilio.requests == []
@@ -222,7 +243,7 @@ def test_callers_over_the_cap_are_dialled_through_to_the_staff_phone(tmp_path):
     c.app.state.live["call_a"] = object()
     twiml = ring(c, "CA2")
     assert "<Dial " in twiml and "<Number>+4930123456</Number>" in twiml and "<Hangup/>" not in twiml
-    assert BUSY_TRANSFER["de"] in twiml and "why=all+lines+busy" in twiml
+    assert BUSY_TRANSFER["de"] in twiml and "transfer-result?t=" in twiml and "4915112345678" not in twiml
     plain = TestClient(create_app(settings(tmp_path / "x", max_concurrent_calls=1, staff_phone=None)))
     plain.app.state.live["call_a"] = object()
     assert "<Hangup/>" in ring(plain, "CA3")
