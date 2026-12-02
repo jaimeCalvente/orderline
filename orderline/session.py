@@ -20,6 +20,7 @@ from .events import EventBus
 from .hours import Quote, clock_text, closed_message
 from .identity import answer as identity_answer
 from .identity import asks_who_it_is, without_identity_question
+from .logs import REDACTOR
 from .menu import Menu, normalise
 from .prompt import LANGUAGE_NAMES
 from .store import Store
@@ -160,6 +161,7 @@ class CallSession:
         self._announcements: list[str] = []   # things staff want the caller told while still on the line
         self._tz = ZoneInfo(menu.restaurant.timezone)
         self._now = now or (lambda: datetime.now(self._tz))
+        REDACTOR.add_number(phone)   # never in a log line
         self.store.create_call(self.id, channel=channel, engine=engine, phone=phone, language=language,
                                started_at=self._now().isoformat(timespec="milliseconds"), demo=demo)
         self._publish("call_started")
@@ -451,6 +453,7 @@ class CallSession:
             return self._hold_for_callback(name, reason)
         self.cart.confirm()
         self.customer_name = name
+        REDACTOR.add_name(name)
         quote = self.pickup_quote()   # the promised time always comes from the slot calculator, never from the model
         pickup = quote.pickup if quote and quote.pickup else self._now() + timedelta(
             minutes=self.menu.restaurant.pickup_minutes)
@@ -497,6 +500,7 @@ class CallSession:
         """An order over the limits is stored as a held order (state 'callback') for staff to phone about; it never
         reaches the kitchen on its own. The tool refuses, so the model can't announce a confirmation."""
         self.customer_name = name
+        REDACTOR.add_name(name)
         order, created = self.store.create_order(
             call_id=self.id, idempotency_key=f"{self.id}:v{self.cart.version}:callback", customer_name=name,
             phone=self.phone, language=self.language, cart=self.cart.as_dict(), read_back=self.cart.last_read_back,

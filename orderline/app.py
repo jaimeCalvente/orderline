@@ -17,7 +17,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.requests import HTTPConnection
 
 from . import board as board_numbers
-from . import privacy
+from . import logs, privacy
 from .auth import Auth, LoginThrottle
 from .config import Settings
 from .demo import LiveDemo, seed_service
@@ -465,4 +465,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
 
 def app_from_env() -> FastAPI:
-    return create_app(Settings.from_env())
+    settings = Settings.from_env()
+    logs.configure(settings)   # production: INFO, with phone numbers and names redacted
+    return create_app(settings)
