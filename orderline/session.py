@@ -126,7 +126,8 @@ class CallSession:
     def __init__(self, *, store: Store, menu: Menu, events: EventBus | None = None, channel: str, engine: str,
                  phone: str | None = None, language: str | None = None, call_id: str | None = None, demo: bool = False,
                  clock: Callable[[], float] = time.monotonic, now: Callable[[], datetime] | None = None,
-                 limits: CallLimits | None = None, enforce_hours: bool | None = None):
+                 limits: CallLimits | None = None, enforce_hours: bool | None = None,
+                 recording: bool = False):
         self.store, self.menu, self.events = store, menu, events or EventBus()
         self.limits = limits or CallLimits()
         # Simulated demo calls replay a lunch service on any day; real and test calls respect the opening hours.
@@ -137,6 +138,7 @@ class CallSession:
         self.language = language            # the language the agent speaks now
         self.languages: list[str] = []      # the languages the caller has spoken, in order
         self.recording_allowed = True
+        self.recording = recording   # calls are recorded, so the greeting says so
         self.on_recording_declined: list[Callable[[], None]] = []
         self.on_language: list[Callable[[str], None]] = []   # e.g. switch the voice
         self.cart = Cart(menu)
@@ -197,7 +199,13 @@ class CallSession:
     # ---- what was said -------------------------------------------------------------------------------------------
 
     def greeting(self) -> str:
-        return self.menu.restaurant.greeting[self.language]
+        """The restaurant's greeting; the recording notice is only spoken when this call is being recorded."""
+        restaurant = self.menu.restaurant
+        text = restaurant.greeting[self.language]
+        notice = restaurant.recording_notice.get(self.language, "") if self.recording else ""
+        if "{recording}" in text:
+            return text.replace("{recording}", f" {notice}" if notice else "")
+        return f"{text} {notice}".strip()
 
     def mark_activity(self) -> None:
         """Somebody spoke (or the caller started to): the call isn't idle."""

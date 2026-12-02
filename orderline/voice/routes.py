@@ -213,7 +213,7 @@ def install_voice_routes(app: FastAPI) -> None:
     def new_session(channel: str, phone: str | None, call_sid: str | None = None) -> CallSession:
         session = CallSession(store=app.state.store, menu=app.state.menu, events=app.state.events, channel=channel,
                               engine=settings.engine, phone=phone, now=app.state.now,
-                              limits=CallLimits.from_settings(settings))
+                              limits=CallLimits.from_settings(settings), recording=settings.record_calls)
         session.call_sid = call_sid
         session.transfer_available = channel == "twilio" and transfers.available
         return session

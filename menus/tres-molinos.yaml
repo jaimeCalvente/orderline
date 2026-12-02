@@ -29,9 +29,15 @@ restaurant:
       - {date: 2026-12-31, hours: ["11:00-17:00"], name: {de: "Silvester", en: "New Year's Eve", es: "Nochevieja"}}
       - {date: 2027-01-01, closed: true, name: {de: "Neujahr", en: "New Year's Day", es: "Año Nuevo"}}
   greeting:
-    de: "Tres Molinos, hallo! Sie sprechen mit dem automatischen Sprachassistenten des Restaurants, einer künstlichen Intelligenz, keinem Menschen. Dieser Anruf wird aufgezeichnet, damit wir Ihre Bestellung prüfen können; wenn Sie das nicht möchten, sagen Sie es einfach. Was darf es sein?"
-    en: "Thanks for calling Tres Molinos. You're speaking with the restaurant's automated assistant, an AI, not a person. This call is recorded so we can check your order; if you'd rather it wasn't, just say so. What can we get you?"
-    es: "Gracias por llamar a Tres Molinos. Habla con el asistente automático del restaurante, una inteligencia artificial, no con una persona. Esta llamada se graba para revisar su pedido; si prefiere que no, dígalo. ¿Qué le preparamos?"
+    # Name, "AI assistant of the restaurant" (EU AI Act Art. 50), what can I get you. {recording} is where the
+    # recording notice goes, and only when recording is switched on (ORDERLINE_RECORD_CALLS).
+    de: "Tres Molinos, hallo! Hier spricht der KI-Assistent des Restaurants.{recording} Was darf ich Ihnen bringen?"
+    en: "Thanks for calling Tres Molinos. This is the restaurant's AI assistant.{recording} What can I get you?"
+    es: "Gracias por llamar a Tres Molinos. Soy el asistente de inteligencia artificial del restaurante.{recording} ¿Qué le preparo?"
+  recording_notice:
+    de: "Dieser Anruf wird aufgezeichnet, damit wir Ihre Bestellung prüfen können; wenn Sie das nicht möchten, sagen Sie es einfach."
+    en: "This call is recorded so we can check your order; if you'd rather it wasn't, just say so."
+    es: "Esta llamada se graba para revisar su pedido; si prefiere que no, dígalo."
   facts:
     de:
       - "Geöffnet Dienstag bis Sonntag, 11 bis 21 Uhr. Montags geschlossen."

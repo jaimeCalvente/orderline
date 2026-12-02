@@ -6,8 +6,8 @@ from orderline.session import STAFF_PHRASES
 
 from .test_session import MENU, session
 
-DISCLOSURE = {"de": "künstlichen Intelligenz, keinem Menschen", "en": "an AI, not a person",
-              "es": "una inteligencia artificial, no con una persona"}
+DISCLOSURE = {"de": "KI-Assistent des Restaurants", "en": "the restaurant's AI assistant",
+              "es": "asistente de inteligencia artificial del restaurante"}
 
 
 @pytest.mark.parametrize("language", ["de", "en", "es"])
@@ -76,3 +76,14 @@ def test_the_false_identity_check_catches_what_the_demo_once_said():
     assert FALSE_IDENTITY.search("I'm a real person, don't worry")
     assert FALSE_IDENTITY.search("Soy una persona")
     assert not FALSE_IDENTITY.search(answer("de", "Tres Molinos")) and not FALSE_IDENTITY.search(session().greeting())
+
+
+@pytest.mark.parametrize("language", ["de", "en", "es"])
+def test_the_greeting_is_short_and_only_mentions_recording_when_calls_are_recorded(language):
+    quiet = session(language=language).greeting()
+    assert 12 <= len(quiet.split()) <= 20 and "{" not in quiet
+    assert not any(word in quiet.lower() for word in ("aufgezeichnet", "recorded", "graba"))
+    recorded = session(language=language, recording=True).greeting()
+    assert quiet.split(".")[0] in recorded
+    assert any(word in recorded.lower() for word in ("aufgezeichnet", "recorded", "graba"))
+    assert recorded.endswith(("bringen?", "you?", "preparo?"))     # the question stays last
