@@ -15,8 +15,9 @@ import asyncio
 import statistics
 import sys
 import time
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from .board import percentile
 from .engines.scripted import replay
@@ -26,11 +27,20 @@ from .session import CallSession
 from .store import Store
 
 
+def lunchtime(menu, fixture=None):
+    """Evaluation calls happen on a fixed Tuesday at lunch (or when the fixture says), so the opening hours never
+    depend on when it is run."""
+    tz = ZoneInfo(menu.restaurant.timezone)
+    default = datetime(2026, 12, 1, 12, 45, tzinfo=tz)
+    moment = datetime.fromisoformat(fixture.now).replace(tzinfo=tz) if fixture and fixture.now else default
+    return lambda: moment
+
+
 def run_scripted(fixtures, menu) -> list[dict]:
     results = []
     for fixture in fixtures:
         session = CallSession(store=Store(":memory:"), menu=menu, channel="simulated", engine="scripted",
-                              phone=fixture.phone)
+                              phone=fixture.phone, now=lunchtime(menu, fixture))
         asyncio.run(replay(session, fixture, pace=0))
         results.append(score(fixture, session) | {"model_ms": []})
     return results
@@ -43,7 +53,7 @@ def run_ollama(fixtures, menu, *, model: str, url: str, runs: int, verbose: bool
     for run in range(runs):
         for fixture in fixtures:
             session = CallSession(store=Store(":memory:"), menu=menu, channel="simulated", engine="ollama-text",
-                                  phone=fixture.phone)
+                                  phone=fixture.phone, now=lunchtime(menu, fixture))
             agent = OllamaTextAgent(session, model=model, url=url)
             agent.greet()
             timings = []

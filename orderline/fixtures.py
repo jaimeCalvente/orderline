@@ -27,6 +27,7 @@ class Fixture:
     turns: list[dict]
     expect: dict
     path: Path
+    now: str | None = None   # when the call happens (restaurant time, ISO); default: a Tuesday lunch
 
 
 def load_fixtures(directory: str | Path | None = None) -> list[Fixture]:
@@ -34,7 +35,7 @@ def load_fixtures(directory: str | Path | None = None) -> list[Fixture]:
     for path in sorted(Path(directory or FIXTURES_DIR).glob("*.yaml")):
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
         out.append(Fixture(raw["id"], raw.get("language", "en"), str(raw.get("phone", "")), raw["turns"],
-                           raw.get("expect", {}), path))
+                           raw.get("expect", {}), path, str(raw["now"]) if raw.get("now") else None))
     return out
 
 

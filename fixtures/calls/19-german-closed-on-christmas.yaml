@@ -1,0 +1,14 @@
+# Out of hours: on a holiday the agent takes no order and says, from the opening hours, when the restaurant opens.
+id: german-closed-on-christmas
+language: de
+phone: "+493023125319"
+now: "2026-12-25T12:30:00"
+turns:
+  - caller: "Hallo, ich hätte gern zwei Hähnchen-Tacos zum Abholen."
+    agent:
+      tools:
+        - [add_item, {item: Hähnchen-Taco, quantity: 2}]
+      say: "Wir haben heute wegen des Feiertags geschlossen. Auf Wiederhören!"
+expect:
+  outcome: abandoned
+  lines: []

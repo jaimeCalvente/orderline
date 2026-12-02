@@ -10,6 +10,24 @@ restaurant:
   timezone: Europe/Berlin
   pickup_minutes: 20
   languages: [de, en, es]   # the first is the greeting language
+  # Opening hours (restaurant time) and pickup slots. The agent takes orders only while open and only for a pickup
+  # slot (now + pickup_minutes, rounded up to slot_minutes) that is not after closing. Exceptions override the week.
+  hours:
+    slot_minutes: 5
+    weekly:
+      mon: []
+      tue: ["11:00-21:00"]
+      wed: ["11:00-21:00"]
+      thu: ["11:00-21:00"]
+      fri: ["11:00-21:00"]
+      sat: ["11:00-21:00"]
+      sun: ["11:00-21:00"]
+    exceptions:
+      - {date: 2026-12-24, hours: ["11:00-15:00"], name: {de: "Heiligabend", en: "Christmas Eve", es: "Nochebuena"}}
+      - {date: 2026-12-25, closed: true, name: {de: "den ersten Weihnachtsfeiertag", en: "Christmas Day", es: "Navidad"}}
+      - {date: 2026-12-26, closed: true, name: {de: "den zweiten Weihnachtsfeiertag", en: "Boxing Day", es: "San Esteban"}}
+      - {date: 2026-12-31, hours: ["11:00-17:00"], name: {de: "Silvester", en: "New Year's Eve", es: "Nochevieja"}}
+      - {date: 2027-01-01, closed: true, name: {de: "Neujahr", en: "New Year's Day", es: "Año Nuevo"}}
   greeting:
     de: "Tres Molinos, hallo! Sie sprechen mit dem automatischen Sprachassistenten des Restaurants, einer künstlichen Intelligenz, keinem Menschen. Dieser Anruf wird aufgezeichnet, damit wir Ihre Bestellung prüfen können; wenn Sie das nicht möchten, sagen Sie es einfach. Was darf es sein?"
     en: "Thanks for calling Tres Molinos. You're speaking with the restaurant's automated assistant, an AI, not a person. This call is recorded so we can check your order; if you'd rather it wasn't, just say so. What can we get you?"

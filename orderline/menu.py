@@ -15,6 +15,8 @@ from pathlib import Path
 
 import yaml
 
+from .hours import Hours
+
 MENUS_DIR = Path(__file__).resolve().parent.parent / "menus"
 
 
@@ -71,6 +73,7 @@ class Restaurant:
     languages: list[str]
     greeting: dict[str, str]
     facts: dict[str, list[str]]
+    hours: Hours | None = None   # None: always open
 
 
 @dataclass
@@ -164,6 +167,7 @@ def load_menu(path: str | Path | None = None) -> Menu:
         name=r["name"], city=r["city"], address=r.get("address", ""), timezone=r["timezone"],
         pickup_minutes=int(r["pickup_minutes"]), languages=languages, greeting=dict(r["greeting"]),
         facts={k: list(v) for k, v in r["facts"].items()},
+        hours=Hours.from_yaml(r["hours"]) if r.get("hours") else None,
     )
     loc = raw["locale"]
     locale = Locale(currency=loc["currency"], prices_include_tax=bool(loc.get("prices_include_tax", False)),

@@ -69,6 +69,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # The demo always shows a lunch service: its clock starts at 12:40 today, restaurant time, and runs normally.
         real_start = datetime.now(tz)
         demo_start = real_start.replace(hour=12, minute=40, second=0, microsecond=0)
+        # ...on a day the restaurant is open (a Monday demo would otherwise show a closed restaurant).
+        for _ in range(7):
+            if menu.restaurant.hours is None or menu.restaurant.hours.is_open(demo_start):
+                break
+            demo_start += timedelta(days=1)
 
         def now() -> datetime:
             return demo_start + (datetime.now(tz) - real_start)

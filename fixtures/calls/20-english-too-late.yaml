@@ -1,0 +1,13 @@
+id: english-too-late
+language: en
+phone: "+493023125320"
+now: "2026-12-01T20:55:00"
+turns:
+  - caller: "Hi, can I get an elote for pickup?"
+    agent:
+      tools:
+        - [add_item, {item: elote}]
+      say: "Sorry, it's too late to order for pickup before we close. Please call tomorrow."
+expect:
+  outcome: abandoned
+  lines: []

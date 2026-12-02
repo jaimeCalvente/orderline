@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 
 from .cart import Cart, CartError, spoken_confirmation
 from .events import EventBus
+from .hours import Quote, closed_message
 from .identity import answer as identity_answer
 from .identity import asks_who_it_is, without_identity_question
 from .menu import Menu, normalise
@@ -109,9 +110,11 @@ class CallSession:
     def __init__(self, *, store: Store, menu: Menu, events: EventBus | None = None, channel: str, engine: str,
                  phone: str | None = None, language: str | None = None, call_id: str | None = None, demo: bool = False,
                  clock: Callable[[], float] = time.monotonic, now: Callable[[], datetime] | None = None,
-                 limits: CallLimits | None = None):
+                 limits: CallLimits | None = None, enforce_hours: bool | None = None):
         self.store, self.menu, self.events = store, menu, events or EventBus()
         self.limits = limits or CallLimits()
+        # Simulated demo calls replay a lunch service on any day; real and test calls respect the opening hours.
+        self.enforce_hours = (not demo) if enforce_hours is None else enforce_hours
         self.id = call_id or new_call_id()
         self.channel, self.engine, self.phone, self.demo = channel, engine, phone, demo
         language = language or menu.languages[0]
@@ -292,8 +295,24 @@ class CallSession:
             return None
         return spoken_confirmation(changes, says, self.language)
 
+    def pickup_quote(self) -> Quote | None:
+        """Whether an order can be taken now and when it can be picked up; None when the menu has no opening hours."""
+        hours = self.menu.restaurant.hours
+        return hours.quote(self._now(), self.menu.restaurant.pickup_minutes) if hours else None
+
+    def _closed_notice(self) -> str | None:
+        """The refusal for an order out of hours, with the sentence the agent must say, written by code."""
+        quote = self.pickup_quote() if self.enforce_hours else None
+        if quote is None or quote.orderable:
+            return None
+        said = closed_message(quote, self._now(), self.language)
+        return (f"The restaurant can't take an order now. Tell the caller exactly this, in their language: \"{said}\" "
+                "Then say goodbye. Do not take the order and do not make up any time.")
+
     def _tool_add_item(self, item: str, quantity: int = 1, size: str | None = None,
                        modifiers: list[str] | None = None) -> dict:
+        if notice := self._closed_notice():
+            raise CartError(notice)
         return self._after_change(self.cart.add_item(item, quantity, size, modifiers))
 
     def _tool_remove_item(self, item: str | None = None, line: int | None = None) -> dict:
@@ -325,6 +344,8 @@ class CallSession:
             raise CartError(f"'{name}' isn't a name. Ask the caller which name the order is for.")
         if self.stage == "staff" and self.order:   # already handed to staff for a callback
             raise CartError(self._callback_notice(self.order["number"]))
+        if notice := self._closed_notice():   # the call ran past closing time
+            raise CartError(notice)
         self.cart.check_read_back()
         if len(self.caller_words) <= self._utterances_at_read_back:
             # A yes can only be the caller's answer to the read-back: it has to come after it, in a new utterance.
@@ -336,7 +357,9 @@ class CallSession:
             return self._hold_for_callback(name, reason)
         self.cart.confirm()
         self.customer_name = name
-        pickup = self._now() + timedelta(minutes=self.menu.restaurant.pickup_minutes)
+        quote = self.pickup_quote()   # the promised time always comes from the slot calculator, never from the model
+        pickup = quote.pickup if quote and quote.pickup else self._now() + timedelta(
+            minutes=self.menu.restaurant.pickup_minutes)
         order, created = self.store.create_order(
             call_id=self.id, idempotency_key=f"{self.id}:v{self.cart.version}", customer_name=name,
             phone=self.phone, language=self.language, cart=self.cart.as_dict(),
@@ -399,9 +422,20 @@ class CallSession:
                 price = money(item.price, self.language)
             options = ", ".join(self.menu.modifiers[m].names[self.language] for m in item.modifiers) or "none"
             facts.insert(0, f"{item.names[self.language]}: {price}. Options: {options}.")
+        quote = self.pickup_quote()
+        if quote and {"open", "pick", "abri", "abho", "geof"} & words:
+            facts.insert(0, self._hours_line(quote))
         if not facts:
             facts = [f"Menu: {self.menu.describe(self.language)}", *self.menu.restaurant.facts[self.language]]
         return {"done": "\n".join(facts)}
+
+    def _hours_line(self, quote: Quote) -> str:
+        """Right now: open or closed, and the pickup time we can promise (from the opening hours and the slot rules)."""
+        if quote.orderable:
+            from .hours import clock_text
+            return (f"Right now we are open and an order placed now can be picked up at "
+                    f"{clock_text(quote.pickup, self.language)}. Say exactly that time and no other.")
+        return f"Right now: {closed_message(quote, self._now(), self.language)}"
 
     def _tool_set_language(self, language: str) -> dict:
         if language not in self.menu.restaurant.languages:
