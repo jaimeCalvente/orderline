@@ -50,6 +50,7 @@ from ..identity import asks_who_it_is
 from ..menu import whisper_prompt
 from ..prompt import instructions, state_note
 from ..session import SPEAKABLE_TOOLS, CallSession
+from ..spoken import tts_transform
 from ..tools import TOOLS
 from .limits import watch
 from .observer import CallObserver
@@ -108,13 +109,18 @@ class Voices:
         from pipecat.services.kokoro.tts import KokoroTTSService
 
         voice, language = KOKORO_VOICES.get(session.language, KOKORO_VOICES["en"])
-        self.kokoro = KokoroTTSService(settings=KokoroTTSService.Settings(voice=voice, language=language))
+        # Everything either voice speaks (fixed texts, read-backs, the model's words) has its times, prices and numbers
+        # written out in the call's language first; see orderline/spoken.py. The board keeps its digits.
+        words = [("*", tts_transform(lambda: session.language))]
+        self.kokoro = KokoroTTSService(settings=KokoroTTSService.Settings(voice=voice, language=language),
+                                       text_transforms=words)
         self.piper = None
         services = [self.kokoro]
         if "de" in session.menu.languages:
             from .piper_http import PiperHttpVoice
 
-            self.piper = PiperHttpVoice(url=settings.piper_url, voice=settings.piper_voice, session=http)
+            self.piper = PiperHttpVoice(url=settings.piper_url, voice=settings.piper_voice, session=http,
+                                        text_transforms=words)
             services = [self.piper, self.kokoro] if session.language == "de" else [self.kokoro, self.piper]
         self.processor = ServiceSwitcher(services=services, strategy_type=ServiceSwitcherStrategyManual) \
             if len(services) > 1 else self.kokoro

@@ -15,6 +15,7 @@ from xml.sax.saxutils import escape, quoteattr
 
 import httpx
 
+from .spoken import spoken
 from .texts import table
 
 log = logging.getLogger("orderline.transfer")
@@ -27,7 +28,8 @@ TICKET_TTL = 3600.0   # seconds a transfer ticket lives
 
 
 def say(text: str, language: str) -> str:
-    return f"<Say language={quoteattr(SAY_LANGUAGES.get(language, 'en-US'))}>{escape(text)}</Say>"
+    """A <Say> for Twilio's voice; numbers and times are written out in words like for our own voices."""
+    return f"<Say language={quoteattr(SAY_LANGUAGES.get(language, 'en-US'))}>{escape(spoken(text, language))}</Say>"
 
 
 def response(*parts: str) -> str:

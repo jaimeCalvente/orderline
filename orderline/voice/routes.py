@@ -22,6 +22,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import Response
 
 from ..session import CallLimits, CallSession
+from ..spoken import spoken
 from ..texts import table
 from ..transfer import Transfers
 
@@ -140,7 +141,7 @@ def busy_twiml(language: str) -> str:
     """Without a staff phone to dial: a short message and a clean hang-up."""
     text = BUSY_MESSAGE.get(language, BUSY_MESSAGE["en"])
     return ('<?xml version="1.0" encoding="UTF-8"?><Response>'
-            f"<Say language={quoteattr(SAY_LANGUAGES.get(language, 'en-US'))}>{text}</Say><Hangup/></Response>")
+            f"<Say language={quoteattr(SAY_LANGUAGES.get(language, 'en-US'))}>{spoken(text, language)}</Say><Hangup/></Response>")
 
 
 UNAVAILABLE = table("unavailable.hangup")

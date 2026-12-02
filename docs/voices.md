@@ -40,4 +40,11 @@ Run these with a native speaker of each language, on a real phone line (8 kHz, m
 8. **Reviewed texts.** `orderline/texts/{de,en,es}.json` say "reviewed by: pending a native speaker". Each language's
    sentences need a native reader's approval (wording, politeness, gender-neutral Spanish) before a pilot.
 
+9. **Numbers, times and prices are said as words.** Every string on its way to a voice goes through `orderline/spoken.py`
+   first ("13:05 Uhr" becomes "dreizehn Uhr fünf", "12,50 Euro" becomes "zwölf Euro fünfzig", "las 13:00" becomes
+   "las trece", "a la una" for one o'clock, "twelve thirty p m"). The listening test must confirm, per voice, that times,
+   prices, quantities and order numbers ("Bestellung eintausendeins") are spoken correctly and sound natural, including
+   the Twilio `<Say>` lines, and that no digit is ever read out one by one. Spanish quantities in the model's own
+   words ("1 horchata") can come out as "un horchata" (gender); the code-written read-back uses words already.
+
 Write the outcome here (voice chosen, speed, anything to change) and change the setting above to match.
