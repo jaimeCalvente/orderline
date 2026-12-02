@@ -1,0 +1,14 @@
+id: es-30-staff
+language: es
+phone: '+493023125730'
+tags:
+- staff
+turns:
+- caller: Tengo una queja, ¿puedo hablar con el encargado?
+  agent:
+    tools:
+    - - transfer_to_staff
+      - reason: complaint
+expect:
+  outcome: staff
+  lines: []

@@ -1,0 +1,35 @@
+id: en-15-combo
+language: en
+phone: '+493023125715'
+tags:
+- combo
+turns:
+- caller: Good afternoon, I'd like Taco combo, please.
+  agent:
+    tools:
+    - - add_item
+      - item: Taco combo
+- caller: With a coke.
+  agent:
+    tools:
+    - - set_modifier
+      - item: Taco combo
+        modifier: cola
+- caller: That's all.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Yes, that's right. It's for Alex.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Alex
+expect:
+  outcome: ordered
+  subtotal: '13.50'
+  lines:
+  - item: taco-menu
+    quantity: 1
+    modifiers:
+    - drink-coke

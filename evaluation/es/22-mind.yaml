@@ -1,0 +1,36 @@
+id: es-22-mind
+language: es
+phone: '+493023125722'
+tags:
+- mind
+turns:
+- caller: Hola, quisiera 2 Taco de hongos, por favor.
+  agent:
+    tools:
+    - - add_item
+      - item: Taco de hongos
+        quantity: 2
+- caller: Sin cebolla.
+  agent:
+    tools:
+    - - set_modifier
+      - item: Taco de hongos
+        modifier: sin cebolla
+- caller: Eso es todo.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Sí, correcto. A nombre de Javier.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Javier
+expect:
+  outcome: ordered
+  subtotal: '7.00'
+  lines:
+  - item: mushroom-taco
+    quantity: 2
+    modifiers:
+    - no-onion

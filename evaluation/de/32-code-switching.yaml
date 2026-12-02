@@ -1,0 +1,42 @@
+id: de-32-code-switching
+language: de
+phone: '+493023125732'
+tags:
+- code-switching
+turns:
+- caller: Guten Tag, ich hätte gern 1 Hähnchen-Taco, bitte.
+  agent:
+    tools:
+    - - add_item
+      - item: Hähnchen-Taco
+        quantity: 1
+- caller: Hola, quisiera 1 Horchata grande, por favor.
+  language: es
+  agent:
+    tools:
+    - - set_language
+      - language: es
+    - - add_item
+      - item: Horchata
+        quantity: 1
+        size: grande
+- caller: Eso es todo.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Sí, correcto. A nombre de Katja.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Katja
+expect:
+  outcome: ordered
+  subtotal: '7.75'
+  lines:
+  - item: chicken-taco
+    quantity: 1
+  - item: horchata
+    quantity: 1
+    size: large
+  language: es

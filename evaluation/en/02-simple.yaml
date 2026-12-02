@@ -1,0 +1,38 @@
+id: en-02-simple
+language: en
+phone: '+493023125702'
+tags:
+- simple
+turns:
+- caller: Hello, I'd like 2 Chicken taco no onion and 1 Horchata, please.
+  agent:
+    tools:
+    - - add_item
+      - item: Chicken taco
+        quantity: 2
+        modifiers:
+        - no onion
+    - - add_item
+      - item: Horchata
+        quantity: 1
+- caller: That's all.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Yes, that's right. It's for Rob.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Rob
+expect:
+  outcome: ordered
+  subtotal: '10.25'
+  lines:
+  - item: chicken-taco
+    quantity: 2
+    modifiers:
+    - no-onion
+  - item: horchata
+    quantity: 1
+    size: regular

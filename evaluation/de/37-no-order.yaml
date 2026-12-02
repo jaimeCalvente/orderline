@@ -1,0 +1,14 @@
+id: de-37-no-order
+language: de
+phone: '+493023125737'
+tags:
+- no order
+turns:
+- caller: Guten Tag, ich hätte gern eine Pizza Margherita, bitte.
+  agent:
+    tools:
+    - - add_item
+      - item: eine Pizza Margherita
+expect:
+  outcome: abandoned
+  lines: []

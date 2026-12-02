@@ -1,0 +1,28 @@
+id: en-12-numbers
+language: en
+phone: '+493023125712'
+tags:
+- numbers
+turns:
+- caller: Hi, I'd like 2x The number 9, please.
+  agent:
+    tools:
+    - - add_item
+      - item: The number 9
+        quantity: 2
+- caller: That's all.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Yes, that's right. It's for Alex.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Alex
+expect:
+  outcome: ordered
+  subtotal: '9.00'
+  lines:
+  - item: elote
+    quantity: 2

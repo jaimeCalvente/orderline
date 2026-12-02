@@ -1,0 +1,36 @@
+id: es-21-mind
+language: es
+phone: '+493023125721'
+tags:
+- mind
+turns:
+- caller: Hola, quisiera 1 Taco de carnitas y 1 Burrito de pollo, por favor.
+  agent:
+    tools:
+    - - add_item
+      - item: Taco de carnitas
+        quantity: 1
+    - - add_item
+      - item: Burrito de pollo
+        quantity: 1
+- caller: Quita los Taco de carnitas, mejor no.
+  agent:
+    tools:
+    - - remove_item
+      - item: Taco de carnitas
+- caller: Eso es todo.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Sí, correcto. A nombre de Carmen.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Carmen
+expect:
+  outcome: ordered
+  subtotal: '10.75'
+  lines:
+  - item: chicken-burrito
+    quantity: 1

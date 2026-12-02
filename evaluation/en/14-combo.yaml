@@ -1,0 +1,35 @@
+id: en-14-combo
+language: en
+phone: '+493023125714'
+tags:
+- combo
+turns:
+- caller: Hello, I'd like Taco combo, please.
+  agent:
+    tools:
+    - - add_item
+      - item: Taco combo
+- caller: With the jamaica.
+  agent:
+    tools:
+    - - set_modifier
+      - item: Taco combo
+        modifier: jamaica
+- caller: That's all.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Yes, that's right. It's for Sam.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Sam
+expect:
+  outcome: ordered
+  subtotal: '13.50'
+  lines:
+  - item: taco-menu
+    quantity: 1
+    modifiers:
+    - drink-jamaica

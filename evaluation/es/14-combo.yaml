@@ -1,0 +1,35 @@
+id: es-14-combo
+language: es
+phone: '+493023125714'
+tags:
+- combo
+turns:
+- caller: Buenas, quisiera Menú de tacos, por favor.
+  agent:
+    tools:
+    - - add_item
+      - item: Menú de tacos
+- caller: Con jamaica.
+  agent:
+    tools:
+    - - set_modifier
+      - item: Menú de tacos
+        modifier: jamaica
+- caller: Eso es todo.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Sí, correcto. A nombre de Marisol.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Marisol
+expect:
+  outcome: ordered
+  subtotal: '13.50'
+  lines:
+  - item: taco-menu
+    quantity: 1
+    modifiers:
+    - drink-jamaica

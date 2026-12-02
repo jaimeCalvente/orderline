@@ -1,0 +1,35 @@
+id: en-13-combo
+language: en
+phone: '+493023125713'
+tags:
+- combo
+turns:
+- caller: Hi, I'd like Taco combo, please.
+  agent:
+    tools:
+    - - add_item
+      - item: Taco combo
+- caller: With a horchata.
+  agent:
+    tools:
+    - - set_modifier
+      - item: Taco combo
+        modifier: horchata
+- caller: That's all.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Yes, that's right. It's for Priya.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Priya
+expect:
+  outcome: ordered
+  subtotal: '13.50'
+  lines:
+  - item: taco-menu
+    quantity: 1
+    modifiers:
+    - drink-horchata

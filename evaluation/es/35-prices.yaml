@@ -1,0 +1,17 @@
+id: es-35-prices
+language: es
+phone: '+493023125735'
+tags:
+- prices
+turns:
+- caller: ¿Qué precio tiene el Burrito de pollo?
+  agent:
+    tools:
+    - - menu_info
+      - question: Burrito de pollo
+    say: $info
+expect:
+  outcome: abandoned
+  lines: []
+  said_contains:
+  - 10,75

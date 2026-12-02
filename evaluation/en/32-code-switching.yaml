@@ -1,0 +1,42 @@
+id: en-32-code-switching
+language: en
+phone: '+493023125732'
+tags:
+- code-switching
+turns:
+- caller: Hello, I'd like 1 Chicken taco, please.
+  agent:
+    tools:
+    - - add_item
+      - item: Chicken taco
+        quantity: 1
+- caller: Hallo, ich hätte gern 1 Horchata groß, bitte.
+  language: de
+  agent:
+    tools:
+    - - set_language
+      - language: de
+    - - add_item
+      - item: Horchata
+        quantity: 1
+        size: groß
+- caller: Das war's.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Ja, stimmt. Auf den Namen Chris.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Chris
+expect:
+  outcome: ordered
+  subtotal: '7.75'
+  lines:
+  - item: chicken-taco
+    quantity: 1
+  - item: horchata
+    quantity: 1
+    size: large
+  language: de

@@ -1,0 +1,12 @@
+id: en-36-no-order
+language: en
+phone: '+493023125736'
+tags:
+- no order
+turns:
+- caller: Hi, No, thanks.
+  agent:
+    say: '...'
+expect:
+  outcome: abandoned
+  lines: []

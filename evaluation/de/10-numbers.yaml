@@ -1,0 +1,28 @@
+id: de-10-numbers
+language: de
+phone: '+493023125710'
+tags:
+- numbers
+turns:
+- caller: Guten Tag, ich hätte gern 3x Die 1, bitte.
+  agent:
+    tools:
+    - - add_item
+      - item: Die 1
+        quantity: 3
+- caller: Das war's.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Ja, stimmt. Auf den Namen Mia.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Mia
+expect:
+  outcome: ordered
+  subtotal: '11.25'
+  lines:
+  - item: al-pastor-taco
+    quantity: 3

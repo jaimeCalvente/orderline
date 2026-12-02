@@ -1,0 +1,42 @@
+id: es-08-simple
+language: es
+phone: '+493023125708'
+tags:
+- simple
+turns:
+- caller: Buenas, quisiera 2 Burrito de pollo con queso y 1 Totopos con guacamole y 1 Coca-Cola mexicana, por favor.
+  agent:
+    tools:
+    - - add_item
+      - item: Burrito de pollo
+        quantity: 2
+        modifiers:
+        - con queso
+    - - add_item
+      - item: Totopos con guacamole
+        quantity: 1
+    - - add_item
+      - item: Coca-Cola mexicana
+        quantity: 1
+- caller: Eso es todo.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Sí, correcto. A nombre de Elena.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Elena
+expect:
+  outcome: ordered
+  subtotal: '33.00'
+  lines:
+  - item: chicken-burrito
+    quantity: 2
+    modifiers:
+    - add-cheese
+  - item: chips-and-guacamole
+    quantity: 1
+  - item: mexican-coke
+    quantity: 1

@@ -1,0 +1,28 @@
+id: en-10-numbers
+language: en
+phone: '+493023125710'
+tags:
+- numbers
+turns:
+- caller: Hello, I'd like 3x Number 1, please.
+  agent:
+    tools:
+    - - add_item
+      - item: Number 1
+        quantity: 3
+- caller: That's all.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Yes, that's right. It's for Priya.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Priya
+expect:
+  outcome: ordered
+  subtotal: '11.25'
+  lines:
+  - item: al-pastor-taco
+    quantity: 3

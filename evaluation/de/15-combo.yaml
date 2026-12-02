@@ -1,0 +1,35 @@
+id: de-15-combo
+language: de
+phone: '+493023125715'
+tags:
+- combo
+turns:
+- caller: Hi, ich hätte gern Taco-Menü, bitte.
+  agent:
+    tools:
+    - - add_item
+      - item: Taco-Menü
+- caller: Mit einer Cola.
+  agent:
+    tools:
+    - - set_modifier
+      - item: Taco-Menü
+        modifier: cola
+- caller: Das war's.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Ja, stimmt. Auf den Namen Sabine.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Sabine
+expect:
+  outcome: ordered
+  subtotal: '13.50'
+  lines:
+  - item: taco-menu
+    quantity: 1
+    modifiers:
+    - drink-coke

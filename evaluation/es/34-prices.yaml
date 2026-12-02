@@ -1,0 +1,17 @@
+id: es-34-prices
+language: es
+phone: '+493023125734'
+tags:
+- prices
+turns:
+- caller: ¿Cuánto cuesta el Horchata?
+  agent:
+    tools:
+    - - menu_info
+      - question: Horchata
+    say: $info
+expect:
+  outcome: abandoned
+  lines: []
+  said_contains:
+  - 3,25

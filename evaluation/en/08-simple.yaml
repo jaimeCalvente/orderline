@@ -1,0 +1,42 @@
+id: en-08-simple
+language: en
+phone: '+493023125708'
+tags:
+- simple
+turns:
+- caller: Hello, I'd like 2 Chicken burrito add cheese and 1 Chips and guacamole and 1 Mexican Coke, please.
+  agent:
+    tools:
+    - - add_item
+      - item: Chicken burrito
+        quantity: 2
+        modifiers:
+        - add cheese
+    - - add_item
+      - item: Chips and guacamole
+        quantity: 1
+    - - add_item
+      - item: Mexican Coke
+        quantity: 1
+- caller: That's all.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Yes, that's right. It's for Morgan.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Morgan
+expect:
+  outcome: ordered
+  subtotal: '33.00'
+  lines:
+  - item: chicken-burrito
+    quantity: 2
+    modifiers:
+    - add-cheese
+  - item: chips-and-guacamole
+    quantity: 1
+  - item: mexican-coke
+    quantity: 1

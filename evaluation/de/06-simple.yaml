@@ -1,0 +1,28 @@
+id: de-06-simple
+language: de
+phone: '+493023125706'
+tags:
+- simple
+turns:
+- caller: Hi, ich hätte gern 3 Elote, bitte.
+  agent:
+    tools:
+    - - add_item
+      - item: Elote
+        quantity: 3
+- caller: Das war's.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Ja, stimmt. Auf den Namen Emre.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Emre
+expect:
+  outcome: ordered
+  subtotal: '13.50'
+  lines:
+  - item: elote
+    quantity: 3

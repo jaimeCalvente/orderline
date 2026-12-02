@@ -1,0 +1,32 @@
+id: de-04-simple
+language: de
+phone: '+493023125704'
+tags:
+- simple
+turns:
+- caller: Hallo, ich hätte gern 4 Pilz-Taco mit Käse, bitte.
+  agent:
+    tools:
+    - - add_item
+      - item: Pilz-Taco
+        quantity: 4
+        modifiers:
+        - mit Käse
+- caller: Das war's.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Ja, stimmt. Auf den Namen Tobias.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Tobias
+expect:
+  outcome: ordered
+  subtotal: '17.00'
+  lines:
+  - item: mushroom-taco
+    quantity: 4
+    modifiers:
+    - add-cheese

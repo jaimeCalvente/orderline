@@ -1,6 +1,7 @@
 """Score the ordering agent on the scripted calls.
 
     python -m orderline.evaluate --engine scripted          # the fixtures' own agent actions (CI)
+    python -m orderline.evaluate --engine scripted --lang de   # the 38 German evaluation calls (de, en, es or all)
     python -m orderline.evaluate --engine ollama --model qwen3.5:4b --runs 3
 
 Only the caller's words are given to the model; its cart, outcome and read-back are checked against each fixture's
@@ -21,7 +22,7 @@ from zoneinfo import ZoneInfo
 
 from .board import percentile
 from .engines.scripted import replay
-from .fixtures import load_fixtures, score
+from .fixtures import evaluation_set, load_fixtures, score
 from .menu import load_menu
 from .session import CallSession
 from .store import Store
@@ -100,6 +101,8 @@ def report(results: list[dict], *, engine: str, model: str | None) -> str:
         "",
         f"**{passed} of {len(results)} calls passed every check.**",
         "",
+        f"**Wrong confirmed orders: {sum(r.get('wrong_confirmed', False) for r in results)}.**",
+        "",
         "| Check | Passed |",
         "|---|---|",
         *[f"| {check} | {sum(oks)} of {len(oks)} |" for check, oks in by_check.items()],
@@ -123,13 +126,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", default="qwen3.5:4b")
     parser.add_argument("--url", default="http://127.0.0.1:11434")
     parser.add_argument("--runs", type=int, default=1)
+    parser.add_argument("--lang", choices=("de", "en", "es", "all"),
+                        help="score the evaluation set for this language (evaluation/<lang>) instead of fixtures/calls")
     parser.add_argument("--only", help="run only fixtures whose id contains this text")
     parser.add_argument("--report", type=Path, help="write a Markdown report here")
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args(argv)
 
     menu = load_menu()
-    fixtures = [f for f in load_fixtures() if not args.only or args.only in f.id]
+    chosen = evaluation_set(args.lang) if args.lang else load_fixtures()
+    fixtures = [f for f in chosen if not args.only or args.only in f.id]
     started = time.perf_counter()
     if args.engine == "scripted":
         results = run_scripted(fixtures, menu)
@@ -142,7 +148,7 @@ def main(argv: list[str] | None = None) -> int:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(text, encoding="utf-8")
     if args.engine == "scripted":
-        return 0 if all(r["passed"] for r in results) else 1
+        return 0 if all(r["passed"] for r in results) and not any(r["wrong_confirmed"] for r in results) else 1
     return 0
 
 

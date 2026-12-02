@@ -1,0 +1,17 @@
+id: de-35-prices
+language: de
+phone: '+493023125735'
+tags:
+- prices
+turns:
+- caller: Wie viel ist ein Hähnchen-Burrito?
+  agent:
+    tools:
+    - - menu_info
+      - question: Hähnchen-Burrito
+    say: $info
+expect:
+  outcome: abandoned
+  lines: []
+  said_contains:
+  - 10,75

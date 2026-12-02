@@ -1,0 +1,37 @@
+id: en-05-simple
+language: en
+phone: '+493023125705'
+tags:
+- simple
+turns:
+- caller: Hello, I'd like 2 Chicken quesadilla add guacamole and 2 Mexican Coke, please.
+  agent:
+    tools:
+    - - add_item
+      - item: Chicken quesadilla
+        quantity: 2
+        modifiers:
+        - add guacamole
+    - - add_item
+      - item: Mexican Coke
+        quantity: 2
+- caller: That's all.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Yes, that's right. It's for Alex.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Alex
+expect:
+  outcome: ordered
+  subtotal: '28.00'
+  lines:
+  - item: chicken-quesadilla
+    quantity: 2
+    modifiers:
+    - add-guacamole
+  - item: mexican-coke
+    quantity: 2

@@ -1,0 +1,33 @@
+id: de-03-simple
+language: de
+phone: '+493023125703'
+tags:
+- simple
+turns:
+- caller: Hi, ich hätte gern 1 Carnitas-Burrito und 1 Nachos mit Salsa, bitte.
+  agent:
+    tools:
+    - - add_item
+      - item: Carnitas-Burrito
+        quantity: 1
+    - - add_item
+      - item: Nachos mit Salsa
+        quantity: 1
+- caller: Das war's.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Ja, stimmt. Auf den Namen Mia.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Mia
+expect:
+  outcome: ordered
+  subtotal: '15.45'
+  lines:
+  - item: carnitas-burrito
+    quantity: 1
+  - item: chips-and-salsa
+    quantity: 1

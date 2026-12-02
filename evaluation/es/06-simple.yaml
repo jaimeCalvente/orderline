@@ -1,0 +1,28 @@
+id: es-06-simple
+language: es
+phone: '+493023125706'
+tags:
+- simple
+turns:
+- caller: Buenos días, quisiera 3 Elote, por favor.
+  agent:
+    tools:
+    - - add_item
+      - item: Elote
+        quantity: 3
+- caller: Eso es todo.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Sí, correcto. A nombre de Carmen.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Carmen
+expect:
+  outcome: ordered
+  subtotal: '13.50'
+  lines:
+  - item: elote
+    quantity: 3

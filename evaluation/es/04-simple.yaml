@@ -1,0 +1,32 @@
+id: es-04-simple
+language: es
+phone: '+493023125704'
+tags:
+- simple
+turns:
+- caller: Hola, quisiera 4 Taco de hongos con queso, por favor.
+  agent:
+    tools:
+    - - add_item
+      - item: Taco de hongos
+        quantity: 4
+        modifiers:
+        - con queso
+- caller: Eso es todo.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Sí, correcto. A nombre de Marisol.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Marisol
+expect:
+  outcome: ordered
+  subtotal: '17.00'
+  lines:
+  - item: mushroom-taco
+    quantity: 4
+    modifiers:
+    - add-cheese

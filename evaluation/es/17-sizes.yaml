@@ -1,0 +1,30 @@
+id: es-17-sizes
+language: es
+phone: '+493023125717'
+tags:
+- sizes
+turns:
+- caller: Buenas, quisiera 2 Agua de jamaica normal, por favor.
+  agent:
+    tools:
+    - - add_item
+      - item: Agua de jamaica
+        quantity: 2
+        size: normal
+- caller: Eso es todo.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Sí, correcto. A nombre de Pablo.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Pablo
+expect:
+  outcome: ordered
+  subtotal: '6.00'
+  lines:
+  - item: agua-de-jamaica
+    quantity: 2
+    size: regular

@@ -1,0 +1,14 @@
+id: es-37-no-order
+language: es
+phone: '+493023125737'
+tags:
+- no order
+turns:
+- caller: Buenas, quisiera una pizza de pepperoni, por favor.
+  agent:
+    tools:
+    - - add_item
+      - item: una pizza de pepperoni
+expect:
+  outcome: abandoned
+  lines: []
