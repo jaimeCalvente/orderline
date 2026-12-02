@@ -7,7 +7,8 @@ Two things keep it fast and accurate on a CPU:
 - The caller's first words always go through language detection, which sets the call's language. After that it
   transcribes in the call's language and only detects again (a second pass over the audio) when Whisper is unsure
   of the transcript, which is what speech in another language looks like.
-- The menu's dish names go in as a prompt, so "Hähnchen-Tacos" isn't heard as "Hinch hinter CoS".
+- The active restaurant's name and dishes go in as a prompt (menu.whisper_prompt), so "Hähnchen-Tacos" isn't
+  heard as "Hinch hinter CoS".
 """
 
 from __future__ import annotations
@@ -51,10 +52,10 @@ def whisper_device(setting: str) -> tuple[str, str]:
 
 class BilingualWhisperSTT(WhisperSTTService):
     def __init__(self, *, languages: tuple[str, ...] = ("en", "es"), current: Callable[[], str] | None = None,
-                 vocabulary: list[str] | None = None, on_language: Callable[[str], None] | None = None, **kwargs):
+                 prompt: str | None = None, on_language: Callable[[str], None] | None = None, **kwargs):
         self._languages = languages
         self._current = current or (lambda: languages[0])
-        self._prompt = ("Tres Molinos: " + ", ".join(vocabulary) + ".") if vocabulary else None
+        self._prompt = prompt   # the active restaurant's name and dishes (menu.whisper_prompt), never a fixed one
         self._on_language = on_language
         self.last_language: str = languages[0]
         self._heard_caller = False

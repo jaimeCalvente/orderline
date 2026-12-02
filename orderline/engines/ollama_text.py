@@ -11,6 +11,7 @@ import time
 
 import httpx
 
+from ..language import guess_language
 from ..prompt import instructions, state_note
 from ..session import CallSession
 from ..tools import openai_tools
@@ -45,6 +46,9 @@ class OllamaTextAgent:
     def reply(self, caller_text: str, language: str | None = None) -> tuple[str, dict]:
         """One caller turn: returns what the agent says and the timing (model and tool time, in ms). `language` is
         what speech recognition would report; the session switches to it."""
+        if language is None:   # no speech recognition here: guess like it would (first words decide, then it sticks)
+            language = guess_language(caller_text, self.session.menu.languages,
+                                      self.session.language if self.session.caller_words else None)
         self.session.caller_said(caller_text, language)
         fixed = self.session.identity_answer()
         if fixed:   # "are you a person?" is answered by code, never by the model

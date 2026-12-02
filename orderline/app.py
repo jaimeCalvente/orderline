@@ -22,7 +22,7 @@ from .config import Settings
 from .demo import LiveDemo, seed_service
 from .events import EventBus
 from .hours import clock_text
-from .menu import load_menu
+from .menu import load_menu, translation_problems
 from .session import is_withheld
 from .store import ORDER_STATES, Store
 from .texts import text
@@ -61,6 +61,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     menu = load_menu(settings.menu_path)
     tz = ZoneInfo(menu.restaurant.timezone)
+    if not settings.demo and (problems := translation_problems(menu)):
+        raise RuntimeError("The menu is not complete in every language the phone line takes:\n- " + "\n- ".join(problems))
     if not settings.demo and menu.restaurant.hours is None:
         # No hours block would mean "always open": the agent would promise pickups at 3 a.m. Only the demo may do that.
         raise RuntimeError("The menu has no 'hours:' block under 'restaurant:'. Outside demo mode the agent needs opening "

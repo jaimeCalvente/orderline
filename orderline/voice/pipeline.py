@@ -47,6 +47,7 @@ from pipecat.workers.runner import WorkerRunner
 
 from ..config import Settings
 from ..identity import asks_who_it_is
+from ..menu import whisper_prompt
 from ..prompt import instructions, state_note
 from ..session import SPEAKABLE_TOOLS, CallSession
 from ..tools import TOOLS
@@ -146,10 +147,10 @@ def build_stt(settings: Settings, session: CallSession):
     from .stt import BilingualWhisperSTT, whisper_device
 
     device, compute = whisper_device(settings.whisper_device)
-    names = sorted({name for item in session.menu.items.values() for name in item.names.values()})
     return BilingualWhisperSTT(languages=tuple(session.menu.languages), current=lambda: session.language,
                                on_language=session.set_language,
-                               vocabulary=names, settings=BilingualWhisperSTT.Settings(model=settings.whisper_model),
+                               prompt=whisper_prompt(session.menu),
+                               settings=BilingualWhisperSTT.Settings(model=settings.whisper_model),
                                device=device, compute_type=compute)
 
 

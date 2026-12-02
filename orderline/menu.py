@@ -204,6 +204,68 @@ class Menu:
         return "\n".join(lines)
 
 
+def translation_problems(menu: Menu) -> list[str]:
+    """Everything a language the line takes is missing: a name or a synonym for an item, option, size or choice, the
+    greeting, the facts, a holiday name, the fixed texts; and anything still marked TODO (a draft from the importer).
+    The app refuses to start outside demo mode while this list is not empty."""
+    from .texts import LANGUAGES, missing
+
+    problems: list[str] = []
+    restaurant = menu.restaurant
+
+    def names(what: str, values: dict[str, str] | None) -> None:
+        for language in menu.languages:
+            value = (values or {}).get(language)
+            if not value or not str(value).strip():
+                problems.append(f"{what}: no {language} name")
+            elif "TODO" in str(value):
+                problems.append(f"{what}: the {language} text is still a TODO")
+
+    for item in menu.items.values():
+        names(f"item {item.id}", item.names)
+        if not item.aliases:
+            problems.append(f"item {item.id}: no synonyms (aliases)")
+        for choice in item.choices:
+            names(f"item {item.id}, choice {choice.id}", choice.names)
+    for modifier in menu.modifiers.values():
+        names(f"option {modifier.id}", modifier.names)
+        names(f"option {modifier.id} (spoken form)", modifier.say or modifier.names)
+        if not modifier.aliases:
+            problems.append(f"option {modifier.id}: no synonyms (aliases)")
+    for size_id, size in menu.sizes.items():
+        names(f"size {size_id}", size["names"])
+        if not size.get("aliases"):
+            problems.append(f"size {size_id}: no synonyms (aliases)")
+    names("greeting", restaurant.greeting)
+    if menu.restaurant.recording_notice:
+        names("recording notice", restaurant.recording_notice)
+    for language in menu.languages:
+        facts = restaurant.facts.get(language)
+        if not facts or any("TODO" in fact for fact in facts):
+            problems.append(f"facts: nothing (or a TODO) in {language}")
+        if language not in LANGUAGES:
+            problems.append(f"fixed texts: no file for {language} in orderline/texts")
+    if restaurant.hours:
+        for day, exception in restaurant.hours.exceptions.items():
+            if exception.names:
+                names(f"holiday {day}", exception.names)
+    for language, keys in missing(tuple(language for language in menu.languages if language in LANGUAGES)).items():
+        problems.append(f"fixed texts: {language} lacks {', '.join(keys)}")
+    return problems
+
+
+def whisper_prompt(menu: Menu, limit: int = 700) -> str:
+    """What speech recognition is told to expect: the restaurant's name and its dishes in every language the line takes
+    (so "Hähnchen-Tacos" isn't heard as nonsense). Built from the active menu, never from a fixed restaurant."""
+    words = [menu.restaurant.name]
+    for item in menu.items.values():
+        if not item.sold_out:
+            words += [item.names[language] for language in menu.languages if language in item.names]
+    unique = list(dict.fromkeys(words))
+    text = f"{unique[0]}: " + ", ".join(unique[1:]) + "."
+    return text if len(text) <= limit else text[:limit].rsplit(",", 1)[0] + "."
+
+
 def _with_choice_options(item: Item) -> Item:
     """A choice's options are modifiers the item allows, so the cart accepts them like any other change."""
     from dataclasses import replace
