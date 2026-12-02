@@ -36,7 +36,8 @@ CREATE TABLE IF NOT EXISTS sessions (
 
 USERNAME = re.compile(r"^[a-z0-9][a-z0-9._-]{1,39}$")
 MIN_PASSWORD = 10
-SCRYPT_N, SCRYPT_R, SCRYPT_P = 2**15, 8, 1
+PRODUCTION_SCRYPT_N = 2**15   # what is documented in the TOM; the tests lower SCRYPT_N to stay fast
+SCRYPT_N, SCRYPT_R, SCRYPT_P = PRODUCTION_SCRYPT_N, 8, 1
 
 
 class AuthError(ValueError):
