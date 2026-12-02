@@ -34,6 +34,7 @@ def test_a_full_call_creates_one_order_with_the_read_back():
     call.run_tool("set_quantity", {"item": "horchata", "quantity": 2})
     said = call.run_tool("read_back")["say"]
     assert "€31.25" in said and call.stage == "read_back"
+    call.caller_said("Yes, that's right.")
     done = call.run_tool("confirm_order", {"customer_name": "Marisol"})
     assert "Order 1001 will be ready at 1:05 pm" in done["say"]
     again = call.run_tool("confirm_order", {"customer_name": "Marisol"})
@@ -51,6 +52,7 @@ def test_refusals_are_returned_to_the_model_and_logged():
     result = call.run_tool("add_item", {"item": "sushi"})
     assert "not on the menu" in result["error"]
     assert result["cart"] == "The cart is empty."
+    call.caller_said("Yes, that's right.")
     result = call.run_tool("confirm_order", {"customer_name": "Dev"})
     assert "empty" in result["error"]
     result = call.run_tool("drop_table", {})
@@ -67,6 +69,7 @@ def test_confirm_refused_when_the_cart_changed_after_the_read_back():
     call.run_tool("read_back")
     call.run_tool("add_item", {"item": "chips and salsa"})
     assert call.stage == "taking"
+    call.caller_said("Yes, that's right.")
     assert "changed after the read-back" in call.run_tool("confirm_order", {"customer_name": "Ana"})["error"]
     assert call.store.orders() == []
 
@@ -108,10 +111,12 @@ def test_order_numbers_continue_after_a_restart(tmp_path):
     first = session(Store(path))
     first.run_tool("add_item", {"item": "elote"})
     first.run_tool("read_back")
+    first.caller_said("Yes, that's right.")
     first.run_tool("confirm_order", {"customer_name": "Rob"})
     second = session(Store(path))
     second.run_tool("add_item", {"item": "elote"})
     second.run_tool("read_back")
+    second.caller_said("Yes, that's right.")
     assert "Order 1002" in second.run_tool("confirm_order", {"customer_name": "Lucía"})["say"]
 
 
@@ -131,6 +136,7 @@ def test_a_german_call_confirms_in_german_and_starts_in_german_by_default():
     call.run_tool("add_item", {"item": "Nachos mit Guacamole"})
     call.run_tool("add_item", {"item": "Horchata", "size": "groß"})
     assert call.run_tool("read_back")["say"].endswith("zusammen 10,75 Euro, abholbereit in etwa 20 Minuten. Stimmt das so?")
+    call.caller_said("Yes, that's right.")
     said = call.run_tool("confirm_order", {"customer_name": "Lena"})["say"]
     assert said == "Danke, Lena. Ihre Bestellung 1001 ist um 13:05 Uhr abholbereit. Bis gleich!"
     assert "Geöffnet" in call.run_tool("menu_info", {"question": "Wie lange haben Sie heute offen?"})["done"]
@@ -171,6 +177,7 @@ def test_a_yes_is_not_accepted_as_the_pickup_name():
     call.run_tool("add_item", {"item": "Elote"})
     call.run_tool("read_back")
     assert "isn't a name" in call.run_tool("confirm_order", {"customer_name": "Ja, genau"})["error"]
+    call.caller_said("Yes, that's right.")
     assert "Bestellung 1001" in call.run_tool("confirm_order", {"customer_name": "Lena"})["say"]
 
 
@@ -212,4 +219,5 @@ def test_a_second_read_back_of_the_same_cart_points_the_model_to_confirm():
     call.caller_said("Yep, name's Jen.")
     assert "call confirm_order" in call.run_tool("read_back")["error"]
     assert call.run_tool("read_back", {"again": True})["say"].startswith("So that's two elotes")
+    call.caller_said("Yes, that's right.")
     assert "Order 1001" in call.run_tool("confirm_order", {"customer_name": "Jen"})["say"]

@@ -1,0 +1,18 @@
+# A model that calls read_back and confirm_order in the same turn must be refused: the yes has to come after the read-back.
+id: confirm-too-early
+language: en
+phone: "+493023125318"
+turns:
+  - caller: "One carnitas burrito, that's all, it's for Tom."
+    agent:
+      tools:
+        - [add_item, {item: carnitas burrito}]
+        - [read_back, {}]
+        - [confirm_order, {customer_name: Tom}]
+  - caller: "Yes, that's right."
+    agent:
+      tools: [[confirm_order, {customer_name: Tom}]]
+expect:
+  outcome: ordered
+  lines:
+    - {item: carnitas-burrito, quantity: 1}

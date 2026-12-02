@@ -130,6 +130,7 @@ def read_back(call, *lines):
     for item, quantity in lines:
         call.run_tool("add_item", {"item": item, "quantity": quantity})
     assert "say" in call.run_tool("read_back")
+    call.caller_said("Yes, that's right.", "en")
 
 
 def test_an_order_over_eighty_euros_is_held_for_a_staff_callback():

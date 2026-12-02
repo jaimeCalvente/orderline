@@ -126,6 +126,7 @@ class CallSession:
         self.order: dict | None = None
         self.caller_words: list[str] = []
         self.caller_done = False   # the caller's last words said they have finished ordering
+        self._utterances_at_read_back = -1   # how many caller utterances there were when the cart was last read back
         self.ended = False
         self._clock = clock
         self._started = clock()
@@ -314,6 +315,7 @@ class CallSession:
             raise CartError("This exact cart was already read back. If the caller agreed, call confirm_order with "
                             "their name now; if they asked to hear it again, call read_back with again=true.")
         say = self.cart.read_back(self.language)
+        self._utterances_at_read_back = len(self.caller_words)
         self.stage = "read_back"
         return {"say": say, "subtotal": str(self.cart.subtotal)}
 
@@ -323,6 +325,11 @@ class CallSession:
             raise CartError(f"'{name}' isn't a name. Ask the caller which name the order is for.")
         if self.stage == "staff" and self.order:   # already handed to staff for a callback
             raise CartError(self._callback_notice(self.order["number"]))
+        self.cart.check_read_back()
+        if len(self.caller_words) <= self._utterances_at_read_back:
+            # A yes can only be the caller's answer to the read-back: it has to come after it, in a new utterance.
+            raise CartError("The caller hasn't answered the read-back yet. Say the read-back sentence, wait for the "
+                            "caller's reply, and only then call confirm_order.")
         reason = self.cart.needs_staff(self.limits.order_max_total, self.limits.order_max_items, self.menu.money)
         if reason:
             self.cart.check_read_back()   # a held order is still an order the caller heard read back
