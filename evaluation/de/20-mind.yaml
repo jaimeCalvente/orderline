@@ -1,0 +1,34 @@
+id: de-20-mind
+language: de
+phone: '+493023125720'
+tags:
+- mind
+turns:
+- caller: Hallo, ich hätte gern 2 Carnitas-Taco, bitte.
+  agent:
+    tools:
+    - - add_item
+      - item: Carnitas-Taco
+        quantity: 2
+- caller: Mach aus den Carnitas-Taco bitte 4.
+  agent:
+    tools:
+    - - set_quantity
+      - quantity: 4
+        item: Carnitas-Taco
+- caller: Das war's.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Ja, stimmt. Auf den Namen Sabine.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Sabine
+expect:
+  outcome: ordered
+  subtotal: '15.00'
+  lines:
+  - item: carnitas-taco
+    quantity: 4

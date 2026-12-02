@@ -1,0 +1,30 @@
+id: es-16-sizes
+language: es
+phone: '+493023125716'
+tags:
+- sizes
+turns:
+- caller: Hola, quisiera 1 Horchata grande, por favor.
+  agent:
+    tools:
+    - - add_item
+      - item: Horchata
+        quantity: 1
+        size: grande
+- caller: Eso es todo.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Sí, correcto. A nombre de Marisol.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Marisol
+expect:
+  outcome: ordered
+  subtotal: '4.25'
+  lines:
+  - item: horchata
+    quantity: 1
+    size: large

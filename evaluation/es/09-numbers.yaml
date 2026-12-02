@@ -1,0 +1,28 @@
+id: es-09-numbers
+language: es
+phone: '+493023125709'
+tags:
+- numbers
+turns:
+- caller: Hola, quisiera 1x El número 6, por favor.
+  agent:
+    tools:
+    - - add_item
+      - item: El número 6
+        quantity: 1
+- caller: Eso es todo.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Sí, correcto. A nombre de Diego.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Diego
+expect:
+  outcome: ordered
+  subtotal: '10.75'
+  lines:
+  - item: chicken-burrito
+    quantity: 1

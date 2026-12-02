@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from .menu import Item, Menu
+from .menu import Choice, Item, Menu
 
 MAX_QUANTITY = 20
 
@@ -96,6 +96,10 @@ class Cart:
                  "quantity": line.quantity, "size": line.size,
                  "size_name": self.menu.size_name(line.size, language) if line.size else None,
                  "modifiers": [self.menu.modifiers[m].names[language] for m in line.modifiers],
+                 "modifier_ids": list(line.modifiers),
+                 "number": self.menu.items[line.item_id].number,
+                 "includes": [{"quantity": n * line.quantity, "name": self.menu.item_name(i, language)}
+                              for i, n in self.menu.items[line.item_id].includes],
                  "unit_price": str(self.unit_price(line)), "total": str(self.line_total(line))}
                 for n, line in enumerate(self.lines, 1)
             ],
@@ -111,6 +115,12 @@ class Cart:
         item = self.menu.find_item(said or "")
         if item is None:
             raise CartError(f"'{said}' is not on the menu. Ask the caller to choose something from the menu.")
+        return item
+
+    def _sellable(self, said: str) -> Item:
+        item = self._item(said)
+        if item.sold_out:
+            raise CartError(f"{item.names['en']} is sold out today. Tell the caller and offer something else.")
         return item
 
     def _size(self, item: Item, said: str | None) -> str | None:
@@ -138,6 +148,11 @@ class Cart:
                 allowed = ", ".join(self.menu.modifiers[m].names["en"] for m in item.modifiers) or "no changes"
                 raise CartError(f"The kitchen can't do '{text}' on {item.names['en']}. Options: {allowed}.")
             found.append(mod.id)
+        for choice in item.choices:   # a choice takes one option, not two
+            picked = [m for m in set(found) if m in choice.options]
+            if len(picked) > 1:
+                names = " or ".join(self.menu.modifiers[o].names["en"] for o in choice.options)
+                raise CartError(f"Only one {choice.names['en']} can be chosen: {names}.")
         return tuple(sorted(set(found)))
 
     def _line_index(self, item: str | None, line: int | None) -> int:
@@ -181,13 +196,13 @@ class Cart:
     # ---- the tools -----------------------------------------------------------------------------------------------
 
     def add_item(self, item: str, quantity: int = 1, size: str | None = None, modifiers: list[str] | None = None) -> str:
-        found = self._item(item)
+        found = self._sellable(item)
         line = Line(found.id, self._quantity(quantity), self._size(found, size), self._modifiers(found, modifiers))
         self._changed()
         self.lines.append(line)
         self._merge()
         self.last_change = ("added", Line(line.item_id, line.quantity, line.size, line.modifiers))
-        return f"Added {line.quantity} x {self.label(line)}."
+        return f"Added {line.quantity} x {self.label(line)}.{self.choice_hint()}"
 
     def remove_item(self, item: str | None = None, line: int | None = None) -> str:
         index = self._line_index(item, line)
@@ -220,9 +235,13 @@ class Cart:
     def set_modifier(self, modifier: str, on: bool = True, item: str | None = None, line: int | None = None) -> str:
         index = self._line_index(item, line)
         target = self.lines[index]
-        (mod_id,) = self._modifiers(self.menu.items[target.item_id], [modifier])
+        item = self.menu.items[target.item_id]
+        (mod_id,) = self._modifiers(item, [modifier])
         current = set(target.modifiers)
         if on:
+            for choice in item.choices:   # choosing another option replaces the earlier one
+                if mod_id in choice.options:
+                    current -= set(choice.options)
             current.add(mod_id)
         else:
             current.discard(mod_id)
@@ -230,7 +249,7 @@ class Cart:
         target.modifiers = tuple(sorted(current))
         self._merge()
         self.last_change = ("changed", self._line_for(target.key()))
-        return f"Now {self.label(target)}."
+        return f"Now {self.label(target)}.{self.choice_hint()}"
 
     def _line_for(self, key: tuple) -> Line:
         line = next(line for line in self.lines if line.key() == key)
@@ -264,25 +283,59 @@ class Cart:
             phrases.append(f"{prefix} {_phrase(self, line, language)}".strip())
         return phrases
 
+    def pending_choices(self) -> list[tuple[int, Line, Choice]]:
+        """Required choices the caller hasn't made yet: (line number, line, choice)."""
+        missing = []
+        for n, line in enumerate(self.lines, 1):
+            for choice in self.menu.items[line.item_id].choices:
+                if not set(choice.options) & set(line.modifiers):
+                    missing.append((n, line, choice))
+        return missing
+
+    def choice_hint(self) -> str:
+        """A pointer for the model when a line still needs the caller to choose (empty when nothing is missing)."""
+        parts = []
+        for n, line, choice in self.pending_choices():
+            options = " or ".join(self.menu.modifiers[o].names["en"] for o in choice.options)
+            parts.append(f"line {n} ({self.menu.item_name(line.item_id, 'en')}) still needs the caller to choose the "
+                         f"{choice.names['en']}: {options}")
+        return (" Ask the caller: " + "; ".join(parts) + ". Then call set_modifier.") if parts else ""
+
     def read_back(self, language: str = "en") -> str:
         """The words the agent must say, written from the cart. Marks this version of the cart as read back."""
         if not self.lines:
             raise CartError("The cart is empty; there is nothing to read back.")
+        if self.pending_choices():
+            raise CartError("The order isn't complete." + self.choice_hint())
         if self.confirmed:
             raise CartError("This order is already confirmed.")
         self.read_back_version = self.version
         self.last_read_back = read_back_text(self, language)
         return self.last_read_back
 
+    def needs_staff(self, max_total: Decimal, max_items: int, money=None) -> str | None:
+        """Why this order is too big for the agent to confirm alone (a staff callback is needed), or None."""
+        reasons = []
+        if self.subtotal > max_total:
+            reasons.append(f"total {money(self.subtotal, 'en') if money else self.subtotal} is over "
+                           f"{money(max_total, 'en') if money else max_total}")
+        if self.item_count > max_items:
+            reasons.append(f"{self.item_count} items is more than {max_items}")
+        return " and ".join(reasons) or None
+
     def confirm(self) -> None:
         """Called when the caller says yes to the read-back. Refuses if anything changed since."""
         if self.confirmed:
             return
+        self.check_read_back()
+        self.confirmed = True
+
+    def check_read_back(self) -> None:
+        """Raises unless this exact cart was read back (the caller's yes can only be to what they heard)."""
         if not self.lines:
             raise CartError("The cart is empty.")
         if self.read_back_version != self.version:
             raise CartError("The cart changed after the read-back. Call read_back again and wait for the caller's yes.")
-        self.confirmed = True
 
 
 NUMBERS_DE = ["null", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf",
@@ -371,6 +424,11 @@ def _phrase(cart: Cart, line: Line, language: str) -> str:
             for m in line.modifiers]
     if mods:
         text += " " + AND.get(language, " and ").join(mods)
+    if item.includes:   # a combo is read back with what is in it
+        contents = AND.get(language, " and ").join(f"{n * line.quantity} {cart.menu.item_name(i, language)}"
+                                                    for i, n in item.includes)
+        text += {"de": f", bestehend aus {contents}", "es": f", con {contents}", "en": f", with {contents}"}.get(
+            language, f", with {contents}")
     return text
 
 

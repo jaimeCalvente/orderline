@@ -1,0 +1,28 @@
+id: en-06-simple
+language: en
+phone: '+493023125706'
+tags:
+- simple
+turns:
+- caller: Good afternoon, I'd like 3 Elote, please.
+  agent:
+    tools:
+    - - add_item
+      - item: Elote
+        quantity: 3
+- caller: That's all.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Yes, that's right. It's for Dana.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Dana
+expect:
+  outcome: ordered
+  subtotal: '13.50'
+  lines:
+  - item: elote
+    quantity: 3

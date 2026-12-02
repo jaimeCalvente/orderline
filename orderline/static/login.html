@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-i18n="title.login">Sign in | Orderline</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+<script type="module" src="/static/login.js"></script>
+</head>
+<body>
+<header class="top">
+  <span class="brand"><span class="mark"><i data-icon="phone"></i></span>Orderline</span>
+</header>
+<main class="page">
+  <div class="login">
+    <section class="panel">
+      <h1 data-i18n="login.heading">Sign in</h1>
+      <form id="login" autocomplete="on">
+        <label><span data-i18n="login.username">Username</span> <input name="username" autocomplete="username" required autofocus></label>
+        <label><span data-i18n="login.password">Password</span> <input name="password" type="password" autocomplete="current-password" required></label>
+        <p class="error" id="error" role="alert" hidden></p>
+        <button class="btn primary" type="submit" data-i18n="login.submit">Sign in</button>
+      </form>
+    </section>
+  </div>
+</main>
+</body>
+</html>

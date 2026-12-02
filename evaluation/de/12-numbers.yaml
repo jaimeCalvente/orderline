@@ -1,0 +1,28 @@
+id: de-12-numbers
+language: de
+phone: '+493023125712'
+tags:
+- numbers
+turns:
+- caller: Hallo, ich hätte gern 2x Nr. 9, bitte.
+  agent:
+    tools:
+    - - add_item
+      - item: Nr. 9
+        quantity: 2
+- caller: Das war's.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Ja, stimmt. Auf den Namen Sabine.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Sabine
+expect:
+  outcome: ordered
+  subtotal: '9.00'
+  lines:
+  - item: elote
+    quantity: 2

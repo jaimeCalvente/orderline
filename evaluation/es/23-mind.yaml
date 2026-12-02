@@ -1,0 +1,36 @@
+id: es-23-mind
+language: es
+phone: '+493023125723'
+tags:
+- mind
+turns:
+- caller: Hola, quisiera 1 Horchata normal, por favor.
+  agent:
+    tools:
+    - - add_item
+      - item: Horchata
+        quantity: 1
+        size: normal
+- caller: Grande.
+  agent:
+    tools:
+    - - set_size
+      - item: Horchata
+        size: grande
+- caller: Eso es todo.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Sí, correcto. A nombre de Elena.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Elena
+expect:
+  outcome: ordered
+  subtotal: '4.25'
+  lines:
+  - item: horchata
+    quantity: 1
+    size: large

@@ -1,0 +1,28 @@
+id: en-38-big-order
+language: en
+phone: '+493023125738'
+tags:
+- big order
+turns:
+- caller: Hi, I'd like 16 Al pastor taco, please.
+  agent:
+    tools:
+    - - add_item
+      - item: Al pastor taco
+        quantity: 16
+- caller: That's all.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Yes, that's right. It's for Jen.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Jen
+expect:
+  outcome: staff
+  lines:
+  - item: al-pastor-taco
+    quantity: 16
+  held: true

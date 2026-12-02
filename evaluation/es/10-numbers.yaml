@@ -1,0 +1,28 @@
+id: es-10-numbers
+language: es
+phone: '+493023125710'
+tags:
+- numbers
+turns:
+- caller: Buenas, quisiera 3x La 1, por favor.
+  agent:
+    tools:
+    - - add_item
+      - item: La 1
+        quantity: 3
+- caller: Eso es todo.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Sí, correcto. A nombre de Ana.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Ana
+expect:
+  outcome: ordered
+  subtotal: '11.25'
+  lines:
+  - item: al-pastor-taco
+    quantity: 3

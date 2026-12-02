@@ -1,0 +1,12 @@
+id: de-36-no-order
+language: de
+phone: '+493023125736'
+tags:
+- no order
+turns:
+- caller: Hallo, Nein, danke.
+  agent:
+    say: '...'
+expect:
+  outcome: abandoned
+  lines: []

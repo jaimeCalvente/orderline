@@ -1,0 +1,30 @@
+id: es-18-sizes
+language: es
+phone: '+493023125718'
+tags:
+- sizes
+turns:
+- caller: Buenos días, quisiera 2 Horchata grande, por favor.
+  agent:
+    tools:
+    - - add_item
+      - item: Horchata
+        quantity: 2
+        size: grande
+- caller: Eso es todo.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Sí, correcto. A nombre de Carmen.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Carmen
+expect:
+  outcome: ordered
+  subtotal: '8.50'
+  lines:
+  - item: horchata
+    quantity: 2
+    size: large

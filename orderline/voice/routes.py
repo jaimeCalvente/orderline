@@ -6,17 +6,26 @@ Pipecat until a call starts.
 
 from __future__ import annotations
 
+import asyncio
 import base64
+import contextlib
 import hashlib
 import hmac
 import importlib.util
+import inspect
+import json
+import time
 from xml.sax.saxutils import quoteattr
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import Response
 
-from ..session import CallSession
+from .. import drain
+from ..session import CallLimits, CallSession
+from ..spoken import spoken
+from ..texts import table
+from ..transfer import Transfers
 
 
 def voice_available(settings, languages: list[str] | tuple[str, ...] = ("en",)) -> dict:
@@ -60,12 +69,143 @@ def twilio_signature(auth_token: str, url: str, params: dict[str, str]) -> str:
     return base64.b64encode(digest).decode()
 
 
+# ---- who may open the media stream (M2) ------------------------------------------------------------------------------
+# The TwiML that answers a call hands Twilio a short-lived token as a <Parameter>; Twilio returns it in the stream's
+# "start" message. The token is an HMAC over the call's SID and an expiry, so it can't be made without the server's
+# secret, can't be used for another call, and runs out after stream_token_ttl seconds. It is also single-use.
+
+
+def _stream_key(settings) -> bytes | None:
+    secret = settings.stream_secret or settings.twilio_auth_token
+    return hmac.new(secret.encode(), b"orderline-stream-v1", hashlib.sha256).digest() if secret else None
+
+
+def stream_token(settings, call_sid: str, *, now: float | None = None) -> str:
+    expires = int((time.time() if now is None else now) + settings.stream_token_ttl)
+    key = _stream_key(settings)
+    mac = hmac.new(key, f"{call_sid}.{expires}".encode(), hashlib.sha256).hexdigest()
+    return f"{expires}.{mac}"
+
+
+def valid_stream_token(settings, token: object, call_sid: object, *, now: float | None = None) -> bool:
+    key = _stream_key(settings)
+    if key is None or not isinstance(token, str) or not isinstance(call_sid, str) or not call_sid:
+        return False
+    expires, _, mac = token.partition(".")
+    if not expires.isdigit() or int(expires) < (time.time() if now is None else now):
+        return False
+    expected = hmac.new(key, f"{call_sid}.{expires}".encode(), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, mac)
+
+
+def valid_upgrade_signature(settings, header: str | None) -> bool:
+    """Twilio signs the WebSocket upgrade like a webhook: its signature over the stream URL (no POST parameters)."""
+    if not settings.twilio_auth_token or not settings.public_url or not header:
+        return False
+    wss = settings.public_url.replace("https://", "wss://", 1) + "/twilio/stream"
+    return any(hmac.compare_digest(twilio_signature(settings.twilio_auth_token, url, {}), header)
+               for url in (wss, settings.public_url + "/twilio/stream"))
+
+
+START_TIMEOUT = 10.0   # seconds Twilio has to send its 'start' message
+
+
+async def read_start(websocket: WebSocket, *, timeout: float | None = None) -> dict | None:
+    """Twilio's first messages are 'connected' and 'start'; the start message carries the call and our parameters."""
+    try:
+        async with asyncio.timeout(timeout or START_TIMEOUT):
+            for _ in range(4):
+                message = json.loads(await websocket.receive_text())
+                if isinstance(message, dict) and message.get("event") == "start":
+                    return message.get("start") or {}
+    except (TimeoutError, ValueError, KeyError):
+        pass
+    return None
+
+
+def make_twilio_serializer(stream_sid: str, call_sid: str):
+    from pipecat.serializers.twilio import TwilioFrameSerializer
+
+    return TwilioFrameSerializer(stream_sid=stream_sid, call_sid=call_sid,
+                                 params=TwilioFrameSerializer.InputParams(auto_hang_up=False))
+
+
+# Twilio's language codes for the one <Say> an overflow caller hears.
+SAY_LANGUAGES = {"de": "de-DE", "en": "en-US", "es": "es-ES"}
+BUSY_MESSAGE = table("busy.hangup")
+
+
+BUSY_TRANSFER = table("busy.transfer")
+
+
+def busy_twiml(language: str) -> str:
+    """Without a staff phone to dial: a short message and a clean hang-up."""
+    text = BUSY_MESSAGE.get(language, BUSY_MESSAGE["en"])
+    return ('<?xml version="1.0" encoding="UTF-8"?><Response>'
+            f"<Say language={quoteattr(SAY_LANGUAGES.get(language, 'en-US'))}>{spoken(text, language)}</Say><Hangup/></Response>")
+
+
+UNAVAILABLE = table("unavailable.hangup")
+
+
+UNAVAILABLE_TRANSFER = table("unavailable.transfer")
+
+
 def install_voice_routes(app: FastAPI) -> None:
     settings = app.state.settings
+    pending: dict[str, float] = {}   # call SIDs answered with a stream but not yet connected, with their deadline
+    used_tokens: dict[str, float] = {}
+    transfers = app.state.transfers = Transfers(settings, app.state.store, app.state.events)
+    health = {"ok_until": 0.0}
 
-    def new_session(channel: str, phone: str | None) -> CallSession:
-        return CallSession(store=app.state.store, menu=app.state.menu, events=app.state.events, channel=channel,
-                           engine=settings.engine, phone=phone, now=app.state.now)
+    async def default_health_check() -> bool:
+        """Is the agent able to answer this call? The voice stack as voice_available sees it (models, Ollama, Piper),
+        within health_timeout; a healthy answer is reused for health_cache_seconds."""
+        if drain.is_draining(settings.data_dir):
+            return False   # drain mode: new callers go to the restaurant while the app is restarted
+        if time.monotonic() < health["ok_until"]:
+            return True
+        try:
+            status = await asyncio.wait_for(asyncio.to_thread(voice_available, settings, app.state.menu.languages),
+                                            settings.health_timeout)
+        except (TimeoutError, Exception):
+            return False
+        if status["available"]:
+            health["ok_until"] = time.monotonic() + settings.health_cache_seconds
+        return bool(status["available"])
+
+    app.state.health_check = default_health_check
+
+    async def agent_is_healthy() -> bool:
+        try:
+            result = app.state.health_check()
+            return bool(await result if inspect.isawaitable(result) else result)
+        except Exception:
+            return False
+
+    def unavailable_twiml(caller: str | None, why: str) -> str:
+        """The agent can't take this call: ring the restaurant instead, or say sorry and hang up. Never silence."""
+        language = app.state.menu.languages[0]
+        if transfers.available:
+            return transfers.dial_twiml(language, caller=caller, why=why,
+                                        intro=UNAVAILABLE_TRANSFER.get(language, UNAVAILABLE_TRANSFER["en"]))
+        text = UNAVAILABLE.get(language, UNAVAILABLE["en"])
+        return ('<?xml version="1.0" encoding="UTF-8"?><Response>'
+                f"<Say language={quoteattr(SAY_LANGUAGES.get(language, 'en-US'))}>{text}</Say><Hangup/></Response>")
+
+    def calls_in_progress() -> int:
+        now = time.monotonic()
+        for sid in [sid for sid, deadline in pending.items() if deadline < now]:
+            del pending[sid]
+        return len(app.state.live) + len(pending)
+
+    def new_session(channel: str, phone: str | None, call_sid: str | None = None) -> CallSession:
+        session = CallSession(store=app.state.store, menu=app.state.menu, events=app.state.events, channel=channel,
+                              engine=settings.engine, phone=phone, now=app.state.now,
+                              limits=CallLimits.from_settings(settings), recording=settings.record_calls)
+        session.call_sid = call_sid
+        session.transfer_available = channel == "twilio" and transfers.available
+        return session
 
     @app.get("/api/voice")
     def api_voice():
@@ -75,6 +215,9 @@ def install_voice_routes(app: FastAPI) -> None:
     async def test_call(websocket: WebSocket):
         status = voice_available(settings, app.state.menu.languages)
         await websocket.accept()
+        if len(app.state.live) >= settings.max_concurrent_calls:
+            await websocket.close(code=1013, reason="All call lines are busy")
+            return
         if not status["available"]:
             await websocket.close(code=1011, reason=status["reason"][:120])
             return
@@ -95,32 +238,86 @@ def install_voice_routes(app: FastAPI) -> None:
         expected = twilio_signature(settings.twilio_auth_token, f"{settings.public_url}/twilio/voice", form)
         if not hmac.compare_digest(expected, request.headers.get("X-Twilio-Signature", "")):
             raise HTTPException(403, "Bad Twilio signature")
+        call_sid = form.get("CallSid", "")
+        if calls_in_progress() >= settings.max_concurrent_calls:
+            language = app.state.menu.languages[0]
+            if transfers.available:   # extra callers are put through to the restaurant's own phone
+                twiml = transfers.dial_twiml(language, caller=form.get("From"), why="all lines busy",
+                                             intro=BUSY_TRANSFER.get(language, BUSY_TRANSFER["en"]))
+            else:
+                twiml = busy_twiml(language)
+            return Response(twiml, media_type="application/xml")
+        if not await agent_is_healthy():
+            return Response(unavailable_twiml(form.get("From"), "agent unavailable"), media_type="application/xml")
+        pending[call_sid] = time.monotonic() + settings.stream_token_ttl
         stream = settings.public_url.replace("https://", "wss://", 1) + "/twilio/stream"
         caller = form.get("From", "")
         twiml = (
             '<?xml version="1.0" encoding="UTF-8"?><Response><Connect>'
-            f"<Stream url={quoteattr(stream)}><Parameter name=\"from\" value={quoteattr(caller)}/></Stream>"
+            f"<Stream url={quoteattr(stream)}><Parameter name=\"from\" value={quoteattr(caller)}/>"
+            f"<Parameter name=\"token\" value={quoteattr(stream_token(settings, call_sid))}/></Stream>"
             "</Connect></Response>"
         )
+        return Response(twiml, media_type="application/xml")
+
+    @app.post("/twilio/fallback")
+    async def twilio_fallback(request: Request):
+        """Twilio's fallback URL: it asks here when /twilio/voice failed or timed out. The caller gets the restaurant."""
+        if not settings.twilio_auth_token or not settings.public_url:
+            raise HTTPException(503, "Set TWILIO_AUTH_TOKEN and ORDERLINE_PUBLIC_URL to take phone calls.")
+        form = {k: str(v) for k, v in (await request.form()).items()}
+        expected = twilio_signature(settings.twilio_auth_token, f"{settings.public_url}/twilio/fallback", form)
+        if not hmac.compare_digest(expected, request.headers.get("X-Twilio-Signature", "")):
+            raise HTTPException(403, "Bad Twilio signature")
+        return Response(unavailable_twiml(form.get("From"), "voice webhook failed"), media_type="application/xml")
+
+    @app.post("/twilio/transfer-result")
+    async def twilio_transfer_result(request: Request):
+        """Twilio calls this when the dial to the staff phone ends: hang up if staff answered, else SMS ticket."""
+        if not settings.twilio_auth_token or not settings.public_url:
+            raise HTTPException(503, "Set TWILIO_AUTH_TOKEN and ORDERLINE_PUBLIC_URL to take phone calls.")
+        form = {k: str(v) for k, v in (await request.form()).items()}
+        url = f"{settings.public_url}{request.url.path}" + (f"?{request.url.query}" if request.url.query else "")
+        expected = twilio_signature(settings.twilio_auth_token, url, form)
+        if not hmac.compare_digest(expected, request.headers.get("X-Twilio-Signature", "")):
+            raise HTTPException(403, "Bad Twilio signature")
+        query = request.query_params
+        twiml = await transfers.result(form.get("DialCallStatus", ""), call_id=query.get("call"),
+                                       ticket=query.get("t"), language=app.state.menu.languages[0])
         return Response(twiml, media_type="application/xml")
 
     @app.websocket("/twilio/stream")
     async def twilio_stream(websocket: WebSocket):
         """Twilio's bidirectional media stream: 8 kHz mu-law audio both ways, 'clear' on interruptions."""
-        status = voice_available(settings, app.state.menu.languages)
+        # 1. Before the upgrade is accepted: only Twilio can sign this request.
+        if not settings.twilio_auth_token or not settings.public_url or (
+                settings.stream_require_signature
+                and not valid_upgrade_signature(settings, websocket.headers.get("x-twilio-signature"))):
+            await websocket.close(code=1008)
+            return
         await websocket.accept()
-        if not status["available"] or not settings.twilio_auth_token:
+        # 2. Before any audio is read: the token our own TwiML put in the stream's parameters, for this very call.
+        start = await read_start(websocket)
+        parameters = (start or {}).get("customParameters") or {}
+        token = parameters.get("token")
+        call_sid = (start or {}).get("callSid")
+        now = time.time()
+        for old in [t for t, expires in used_tokens.items() if expires < now]:
+            del used_tokens[old]
+        if not start or not valid_stream_token(settings, token, call_sid) or token in used_tokens:
+            await websocket.close(code=1008)
+            return
+        used_tokens[token] = now + settings.stream_token_ttl
+        pending.pop(call_sid, None)
+        status = voice_available(settings, app.state.menu.languages)
+        if not status["available"]:
             await websocket.close(code=1011)
             return
-        from pipecat.runner.utils import parse_telephony_websocket
-        from pipecat.serializers.twilio import TwilioFrameSerializer
-
         from .pipeline import run_call
 
-        _, call = await parse_telephony_websocket(websocket)
-        serializer = TwilioFrameSerializer(stream_sid=call.stream_id, call_sid=call.call_id,
-                                           params=TwilioFrameSerializer.InputParams(auto_hang_up=False))
-        phone = call.body.get("from") or call.from_number
-        session = new_session("twilio", phone)
+        serializer = make_twilio_serializer(start.get("streamSid", ""), call_sid)
+        session = new_session("twilio", parameters.get("from") or None, call_sid)
         await run_call(websocket, session=session, settings=settings, serializer=serializer, in_rate=8000,
-                       out_rate=8000, live=app.state.live)
+                       out_rate=8000, live=app.state.live, transfer=transfers.start)
+        with contextlib.suppress(RuntimeError):   # normally the pipeline's transport has closed it already
+            await websocket.close()

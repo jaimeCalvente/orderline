@@ -1,0 +1,42 @@
+id: es-32-code-switching
+language: es
+phone: '+493023125732'
+tags:
+- code-switching
+turns:
+- caller: Buenas, quisiera 1 Taco de pollo, por favor.
+  agent:
+    tools:
+    - - add_item
+      - item: Taco de pollo
+        quantity: 1
+- caller: Hi, I'd like 1 Horchata large, please.
+  language: en
+  agent:
+    tools:
+    - - set_language
+      - language: en
+    - - add_item
+      - item: Horchata
+        quantity: 1
+        size: large
+- caller: That's all.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Yes, that's right. It's for Javier.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Javier
+expect:
+  outcome: ordered
+  subtotal: '7.75'
+  lines:
+  - item: chicken-taco
+    quantity: 1
+  - item: horchata
+    quantity: 1
+    size: large
+  language: en

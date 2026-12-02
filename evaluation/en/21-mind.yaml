@@ -1,0 +1,36 @@
+id: en-21-mind
+language: en
+phone: '+493023125721'
+tags:
+- mind
+turns:
+- caller: Hi, I'd like 1 Carnitas taco and 1 Chicken burrito, please.
+  agent:
+    tools:
+    - - add_item
+      - item: Carnitas taco
+        quantity: 1
+    - - add_item
+      - item: Chicken burrito
+        quantity: 1
+- caller: Actually, drop the Carnitas taco.
+  agent:
+    tools:
+    - - remove_item
+      - item: Carnitas taco
+- caller: That's all.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Yes, that's right. It's for Dana.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Dana
+expect:
+  outcome: ordered
+  subtotal: '10.75'
+  lines:
+  - item: chicken-burrito
+    quantity: 1

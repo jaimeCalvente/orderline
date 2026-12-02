@@ -1,0 +1,14 @@
+id: de-29-staff
+language: de
+phone: '+493023125729'
+tags:
+- staff
+turns:
+- caller: Machen Sie auch Catering? Ich möchte bitte mit einem Mitarbeiter sprechen.
+  agent:
+    tools:
+    - - transfer_to_staff
+      - reason: catering
+expect:
+  outcome: staff
+  lines: []

@@ -1,0 +1,30 @@
+id: de-19-sizes
+language: de
+phone: '+493023125719'
+tags:
+- sizes
+turns:
+- caller: Hallo, ich hätte gern 1 Agua de Jamaica groß, bitte.
+  agent:
+    tools:
+    - - add_item
+      - item: Agua de Jamaica
+        quantity: 1
+        size: groß
+- caller: Das war's.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Ja, stimmt. Auf den Namen Katja.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Katja
+expect:
+  outcome: ordered
+  subtotal: '3.75'
+  lines:
+  - item: agua-de-jamaica
+    quantity: 1
+    size: large

@@ -4,10 +4,18 @@ from orderline.app import create_app
 from orderline.config import Settings
 from orderline.voice.routes import twilio_signature
 
+PASSWORD = "correct horse battery"
 
-def client(tmp_path, **overrides) -> TestClient:
+
+def client(tmp_path, *, login: bool = True, **overrides) -> TestClient:
+    """A test client; the board needs a login, so by default it signs in as a staff user first."""
     settings = Settings(data_dir=tmp_path, demo=overrides.pop("demo", True), allowed_hosts=("testserver",), **overrides)
-    return TestClient(create_app(settings))
+    app = create_app(settings)
+    c = TestClient(app)
+    if login:
+        app.state.auth.add_user("tester", PASSWORD)
+        assert c.post("/api/login", json={"username": "tester", "password": PASSWORD}).status_code == 200
+    return c
 
 
 def test_the_demo_board_has_a_service_and_strict_headers(tmp_path):
@@ -43,7 +51,7 @@ def test_without_demo_the_board_starts_empty(tmp_path):
     with client(tmp_path, demo=False) as c:
         board = c.get("/api/board").json()
         assert board["calls"] == 0 and board["replies"]["p50"] is None and board["live"] == []
-        assert len(c.get("/api/menu").json()["items"]) == 14
+        assert len(c.get("/api/menu").json()["items"]) == 15
 
 
 def test_unknown_hosts_are_refused(tmp_path):
@@ -54,6 +62,7 @@ def test_unknown_hosts_are_refused(tmp_path):
 
 def test_twilio_webhook_checks_the_signature(tmp_path):
     with client(tmp_path, demo=False, twilio_auth_token="secret", public_url="https://orders.example.test") as c:
+        c.app.state.health_check = lambda: True   # the agent is healthy; the pre-check has its own tests
         form = {"CallSid": "CA123", "From": "+15125550143"}
         assert c.post("/twilio/voice", data=form, headers={"X-Twilio-Signature": "wrong"}).status_code == 403
         good = twilio_signature("secret", "https://orders.example.test/twilio/voice", form)

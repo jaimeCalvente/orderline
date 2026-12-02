@@ -1,0 +1,14 @@
+id: en-29-staff
+language: en
+phone: '+493023125729'
+tags:
+- staff
+turns:
+- caller: Do you do catering? I'd like to speak to someone, please.
+  agent:
+    tools:
+    - - transfer_to_staff
+      - reason: catering
+expect:
+  outcome: staff
+  lines: []

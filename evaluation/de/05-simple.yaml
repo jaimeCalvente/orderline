@@ -1,0 +1,37 @@
+id: de-05-simple
+language: de
+phone: '+493023125705'
+tags:
+- simple
+turns:
+- caller: Guten Tag, ich hätte gern 2 Hähnchen-Quesadilla mit Guacamole und 2 Mexikanische Cola, bitte.
+  agent:
+    tools:
+    - - add_item
+      - item: Hähnchen-Quesadilla
+        quantity: 2
+        modifiers:
+        - mit Guacamole
+    - - add_item
+      - item: Mexikanische Cola
+        quantity: 2
+- caller: Das war's.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Ja, stimmt. Auf den Namen Sabine.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Sabine
+expect:
+  outcome: ordered
+  subtotal: '28.00'
+  lines:
+  - item: chicken-quesadilla
+    quantity: 2
+    modifiers:
+    - add-guacamole
+  - item: mexican-coke
+    quantity: 2

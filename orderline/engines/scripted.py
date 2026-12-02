@@ -69,6 +69,9 @@ async def replay(session: CallSession, fixture: Fixture, *, customer_name: str |
         # Speech recognition tells the session which language the caller answered the greeting in.
         session.caller_said(as_caller(turn["caller"]), turn.get("language") or (fixture.language if index == 0 else None))
         agent = turn.get("agent") or {}
+        fixed = session.identity_answer()
+        if fixed:   # the agent's answer to "are you a person?" always comes from code
+            agent = {"say": fixed}
         results = []
         for name, arguments in agent.get("tools", []):
             arguments = dict(arguments)
@@ -76,6 +79,8 @@ async def replay(session: CallSession, fixture: Fixture, *, customer_name: str |
                 arguments["customer_name"] = customer_name
             results.append(session.run_tool(name, arguments))
         say = agent.get("say") or _say_from(results)
+        if say == "$info":   # a price or opening-hours question: the answer is what menu_info returned, word for word
+            say = next((r["done"] for r in reversed(results) if r.get("done")), say)
         if latency:
             timing = latency.sample(busy(), tool=bool(agent.get("tools")), long_reply=bool(say and len(say) > 110))
             await wait(timing["total_ms"] / 1000)

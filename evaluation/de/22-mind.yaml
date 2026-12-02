@@ -1,0 +1,36 @@
+id: de-22-mind
+language: de
+phone: '+493023125722'
+tags:
+- mind
+turns:
+- caller: Hallo, ich hätte gern 2 Pilz-Taco, bitte.
+  agent:
+    tools:
+    - - add_item
+      - item: Pilz-Taco
+        quantity: 2
+- caller: Ohne zwiebeln.
+  agent:
+    tools:
+    - - set_modifier
+      - item: Pilz-Taco
+        modifier: ohne Zwiebeln
+- caller: Das war's.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Ja, stimmt. Auf den Namen Katja.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Katja
+expect:
+  outcome: ordered
+  subtotal: '7.00'
+  lines:
+  - item: mushroom-taco
+    quantity: 2
+    modifiers:
+    - no-onion

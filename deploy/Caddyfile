@@ -1,0 +1,50 @@
+# Caddy in front of Orderline: TLS, and only what must be public is public.
+#
+#   public without a login:  /twilio/*  (Twilio's signature and a single-use token protect it),
+#                            /login, /api/login, /api/logout, /static/*  (the sign-in page) and a bare /health
+#   behind the restaurant's network only (until you open it up): the board and its API
+#   never reachable from outside: /health/detail and /api/voice (the machine's own uptime monitor reads /health/detail locally)
+#
+# The application checks the login on every board route anyway (nothing in it is open), so BOARD_ALLOW_IPS is a second lock.
+# Set it in /etc/caddy/orderline.env, e.g.   BOARD_ALLOW_IPS="203.0.113.7 198.51.100.0/24"
+# (the restaurant's public address, or a VPN). To rely on the login alone, set it to   BOARD_ALLOW_IPS="0.0.0.0/0 ::/0"
+#
+# ORDERLINE_DOMAIN is the name Twilio calls and staff open, e.g. orders.example.com. Caddy gets the certificate by itself.
+
+{$ORDERLINE_DOMAIN:orders.example.com} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	@internal path /health/detail /api/voice
+	@public path /twilio/* /login /api/login /api/logout /static/* /health
+
+	handle @internal {
+		respond 404
+	}
+
+	handle @public {
+		reverse_proxy 127.0.0.1:8170 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		@outside not remote_ip {$BOARD_ALLOW_IPS:private_ranges}
+		respond @outside 403
+		reverse_proxy 127.0.0.1:8170 {
+			flush_interval -1
+		}
+	}
+
+	log {
+		output file /var/log/caddy/orderline.log
+		# No cookies or other headers in the log. The application puts no phone numbers in URLs.
+		format filter {
+			request>headers delete
+		}
+	}
+}

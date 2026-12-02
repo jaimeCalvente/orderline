@@ -8,6 +8,8 @@ services:
       ORDERLINE_DATA_DIR: /data
       ORDERLINE_DEMO: "${ORDERLINE_DEMO:-1}"
       ORDERLINE_ALLOWED_HOSTS: "127.0.0.1,localhost"
+      # The port is published on 127.0.0.1 only, so the demo needs no login. Remove this for anything else.
+      ORDERLINE_DEMO_OPEN: "${ORDERLINE_DEMO_OPEN:-any}"
       OLLAMA_URL: "${OLLAMA_URL:-http://host.docker.internal:11434}"
     ports:
       - "127.0.0.1:${ORDERLINE_PORT:-8170}:8170"

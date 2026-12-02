@@ -1,0 +1,28 @@
+id: es-12-numbers
+language: es
+phone: '+493023125712'
+tags:
+- numbers
+turns:
+- caller: Hola, quisiera 2x El 9, por favor.
+  agent:
+    tools:
+    - - add_item
+      - item: El 9
+        quantity: 2
+- caller: Eso es todo.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Sí, correcto. A nombre de Pablo.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Pablo
+expect:
+  outcome: ordered
+  subtotal: '9.00'
+  lines:
+  - item: elote
+    quantity: 2

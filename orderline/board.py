@@ -50,7 +50,8 @@ def busiest_slow_window(replies: list[dict], target_ms: int, minutes: int = 15) 
     return best.strftime("%H:%M") if best else None
 
 
-def board(store, live_sessions: list, *, since: str, target_ms: int, timezone) -> dict:
+def board(store, live_sessions: list, *, since: str, target_ms: int, timezone, language: str = "en",
+          localize=lambda order: order) -> dict:
     replies = store.replies(since)
     calls = store.calls(since=since, limit=1000)
     orders = store.orders(since=since, limit=1000)
@@ -66,14 +67,15 @@ def board(store, live_sessions: list, *, since: str, target_ms: int, timezone) -
     for session in live_sessions:
         timeline = store.timeline(session.id)
         last = next((t for t in reversed(timeline["turns"]) if t["role"] != "system"), None)
-        live.append({**session.snapshot(),
+        live.append({**session.snapshot(language),
                      "last": last and {"role": last["role"], "text": last["text"], "at_ms": last["at_ms"]},
                      "replies": [round(r["total_ms"]) for r in timeline["replies"]],
                      "staff_reason": store.call(session.id)["staff_reason"]})
     return {
         "calls": len(calls),
         "orders": len(orders),
-        "revenue": str(sum((Decimal(o["subtotal"]) for o in orders), Decimal("0"))),
+        "revenue": str(sum((Decimal(o["subtotal"]) for o in orders if o["state"] != "callback"), Decimal("0"))),
+        "callbacks": sum(1 for o in orders if o["state"] == "callback"),
         "needs_staff": sum(1 for s in live_sessions if s.stage == "staff"),
         "replies": summary,
         "slow_window": window,
@@ -82,5 +84,5 @@ def board(store, live_sessions: list, *, since: str, target_ms: int, timezone) -
                           "median_ms": round(median([i["silence_ms"] for i in interruptions]) or 0)},
         "read_backs": {"orders": len(orders), "matched": sum(1 for o in orders if o["read_back"])},
         "live": live,
-        "queue": orders[:8],
+        "queue": [localize(order) for order in orders[:8]],
     }

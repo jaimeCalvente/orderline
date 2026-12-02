@@ -28,6 +28,7 @@ from pipecat.frames.frames import (
     LLMContextFrame,
     ManuallySwitchServiceFrame,
     OutputTransportMessageUrgentFrame,
+    TranscriptionFrame,
     TTSSpeakFrame,
     TTSUpdateSettingsFrame,
 )
@@ -45,9 +46,13 @@ from pipecat.transports.websocket.fastapi import FastAPIWebsocketParams, FastAPI
 from pipecat.workers.runner import WorkerRunner
 
 from ..config import Settings
+from ..identity import asks_who_it_is
+from ..menu import whisper_prompt
 from ..prompt import instructions, state_note
 from ..session import SPEAKABLE_TOOLS, CallSession
+from ..spoken import tts_transform
 from ..tools import TOOLS
+from .limits import watch
 from .observer import CallObserver
 
 VAD_START_SECS = 0.2
@@ -87,6 +92,16 @@ class StateNotes(FrameProcessor):
         await self.push_frame(frame, direction)
 
 
+class IdentityGate(FrameProcessor):
+    """Keeps "are you a person, a robot, an AI?" away from the model: the observer has the answer spoken by code."""
+
+    async def process_frame(self, frame: Frame, direction: FrameDirection):
+        await super().process_frame(frame, direction)
+        if isinstance(frame, TranscriptionFrame) and asks_who_it_is(frame.text):
+            return
+        await self.push_frame(frame, direction)
+
+
 class Voices:
     """The agent's voice per language: Kokoro for English and Spanish, Piper (HTTP) for German."""
 
@@ -94,13 +109,18 @@ class Voices:
         from pipecat.services.kokoro.tts import KokoroTTSService
 
         voice, language = KOKORO_VOICES.get(session.language, KOKORO_VOICES["en"])
-        self.kokoro = KokoroTTSService(settings=KokoroTTSService.Settings(voice=voice, language=language))
+        # Everything either voice speaks (fixed texts, read-backs, the model's words) has its times, prices and numbers
+        # written out in the call's language first; see orderline/spoken.py. The board keeps its digits.
+        words = [("*", tts_transform(lambda: session.language))]
+        self.kokoro = KokoroTTSService(settings=KokoroTTSService.Settings(voice=voice, language=language),
+                                       text_transforms=words)
         self.piper = None
         services = [self.kokoro]
         if "de" in session.menu.languages:
             from .piper_http import PiperHttpVoice
 
-            self.piper = PiperHttpVoice(url=settings.piper_url, voice=settings.piper_voice, session=http)
+            self.piper = PiperHttpVoice(url=settings.piper_url, voice=settings.piper_voice, session=http,
+                                        text_transforms=words)
             services = [self.piper, self.kokoro] if session.language == "de" else [self.kokoro, self.piper]
         self.processor = ServiceSwitcher(services=services, strategy_type=ServiceSwitcherStrategyManual) \
             if len(services) > 1 else self.kokoro
@@ -133,10 +153,10 @@ def build_stt(settings: Settings, session: CallSession):
     from .stt import BilingualWhisperSTT, whisper_device
 
     device, compute = whisper_device(settings.whisper_device)
-    names = sorted({name for item in session.menu.items.values() for name in item.names.values()})
     return BilingualWhisperSTT(languages=tuple(session.menu.languages), current=lambda: session.language,
                                on_language=session.set_language,
-                               vocabulary=names, settings=BilingualWhisperSTT.Settings(model=settings.whisper_model),
+                               prompt=whisper_prompt(session.menu),
+                               settings=BilingualWhisperSTT.Settings(model=settings.whisper_model),
                                device=device, compute_type=compute)
 
 
@@ -163,15 +183,16 @@ def build_realtime_service(settings: Settings, session: CallSession):
 
 
 async def run_call(websocket: WebSocket, *, session: CallSession, settings: Settings, serializer: FrameSerializer,
-                   in_rate: int, out_rate: int, live: dict) -> None:
-    """Run the call until the caller hangs up. The session is registered as live for the board while it runs."""
+                   in_rate: int, out_rate: int, live: dict, transfer=None) -> None:
+    """Run the call until the caller hangs up. The session is registered as live for the board while it runs.
+    `transfer(session, apology)` moves the live call to the restaurant's phone (None: no transfer in this setup)."""
     async with aiohttp.ClientSession() as http:
         await _run(websocket, session=session, settings=settings, serializer=serializer, in_rate=in_rate,
-                   out_rate=out_rate, live=live, http=http)
+                   out_rate=out_rate, live=live, http=http, transfer=transfer)
 
 
 async def _run(websocket: WebSocket, *, session: CallSession, settings: Settings, serializer: FrameSerializer,
-               in_rate: int, out_rate: int, live: dict, http: aiohttp.ClientSession) -> None:
+               in_rate: int, out_rate: int, live: dict, http: aiohttp.ClientSession, transfer=None) -> None:
     transport = FastAPIWebsocketTransport(websocket=websocket, params=FastAPIWebsocketParams(
         audio_in_enabled=True, audio_out_enabled=True, add_wav_header=False, serializer=serializer))
     context = LLMContext(messages=[{"role": "assistant", "content": session.greeting()}], tools=tools_schema())
@@ -187,8 +208,8 @@ async def _run(websocket: WebSocket, *, session: CallSession, settings: Settings
     else:
         voices = Voices(settings, session, http)
         llm = build_llm(settings, session)
-        stages = [transport.input(), build_stt(settings, session), user, StateNotes(session), llm, voices.processor,
-                  transport.output(), recorder, assistant]
+        stages = [transport.input(), build_stt(settings, session), IdentityGate(), user, StateNotes(session), llm,
+                  voices.processor, transport.output(), recorder, assistant]
     stages = [stage for stage in stages if stage is not None]
 
     if recorder is not None:
@@ -239,7 +260,9 @@ async def _run(websocket: WebSocket, *, session: CallSession, settings: Settings
     for tool in TOOLS:
         llm.register_function(tool["name"], handle_tool)
 
-    observer = CallObserver(session, vad_stop_secs=VAD_STOP_SECS, vad_start_secs=VAD_START_SECS)
+    # The Realtime engine has no separate transcript or voice stages to time; only the local pipeline is watched.
+    observer = CallObserver(session, vad_stop_secs=VAD_STOP_SECS, vad_start_secs=VAD_START_SECS,
+                            watch_stages=settings.engine != "realtime")
     worker = PipelineWorker(Pipeline(stages), params=PipelineParams(
         audio_in_sample_rate=in_rate, audio_out_sample_rate=out_rate, enable_metrics=True), observers=[observer])
 
@@ -267,10 +290,28 @@ async def _run(websocket: WebSocket, *, session: CallSession, settings: Settings
 
     if voices is not None:
         observer.on_turn_end = read_back_safety_net
+        observer.on_identity = lambda said: queue(*[TTSSpeakFrame(sentence) for sentence in sentences(said)])
+
+    async def say_limit_message(words: str) -> None:
+        session.agent_said(words)
+        send({"type": "agent", "text": words})
+        if voices is not None:   # the Realtime engine speaks only through the model; there the call just ends
+            await worker.queue_frame(TTSSpeakFrame(words))
+
+    async def hang_up() -> None:
+        await worker.queue_frame(EndFrame())   # queued behind the goodbye, so the caller hears it first
+
+    async def to_staff(apology: str | None) -> bool:
+        return bool(transfer and await transfer(session, apology))
+
+    watchdog: list[asyncio.Task] = []
 
     @transport.event_handler("on_client_connected")
     async def connected(_transport, _client):
         live[session.id] = session
+        session.mark_activity()
+        watchdog.append(asyncio.get_running_loop().create_task(
+            watch(session, say=say_limit_message, hang_up=hang_up, transfer=to_staff)))
         if recorder is not None:
             await recorder.start_recording()
         session.agent_said(session.greeting())
@@ -289,5 +330,7 @@ async def _run(websocket: WebSocket, *, session: CallSession, settings: Settings
     except Exception:
         logger.exception("call pipeline failed")
     finally:
+        for task in watchdog:
+            task.cancel()
         live.pop(session.id, None)
         session.end()

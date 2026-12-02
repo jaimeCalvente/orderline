@@ -1,0 +1,28 @@
+id: de-11-numbers
+language: de
+phone: '+493023125711'
+tags:
+- numbers
+turns:
+- caller: Hi, ich hätte gern 2x Nummer 14 bitte, bitte.
+  agent:
+    tools:
+    - - add_item
+      - item: Nummer 14 bitte
+        quantity: 2
+- caller: Das war's.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Ja, stimmt. Auf den Namen Tobias.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Tobias
+expect:
+  outcome: ordered
+  subtotal: '7.00'
+  lines:
+  - item: mexican-coke
+    quantity: 2

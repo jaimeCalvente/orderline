@@ -1,0 +1,30 @@
+id: es-19-sizes
+language: es
+phone: '+493023125719'
+tags:
+- sizes
+turns:
+- caller: Hola, quisiera 1 Agua de jamaica grande, por favor.
+  agent:
+    tools:
+    - - add_item
+      - item: Agua de jamaica
+        quantity: 1
+        size: grande
+- caller: Eso es todo.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Sí, correcto. A nombre de Javier.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Javier
+expect:
+  outcome: ordered
+  subtotal: '3.75'
+  lines:
+  - item: agua-de-jamaica
+    quantity: 1
+    size: large

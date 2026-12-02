@@ -1,0 +1,37 @@
+id: es-05-simple
+language: es
+phone: '+493023125705'
+tags:
+- simple
+turns:
+- caller: Buenas, quisiera 2 Quesadilla de pollo con guacamole y 2 Coca-Cola mexicana, por favor.
+  agent:
+    tools:
+    - - add_item
+      - item: Quesadilla de pollo
+        quantity: 2
+        modifiers:
+        - con guacamole
+    - - add_item
+      - item: Coca-Cola mexicana
+        quantity: 2
+- caller: Eso es todo.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Sí, correcto. A nombre de Pablo.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Pablo
+expect:
+  outcome: ordered
+  subtotal: '28.00'
+  lines:
+  - item: chicken-quesadilla
+    quantity: 2
+    modifiers:
+    - add-guacamole
+  - item: mexican-coke
+    quantity: 2

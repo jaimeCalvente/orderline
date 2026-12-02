@@ -1,0 +1,32 @@
+id: en-04-simple
+language: en
+phone: '+493023125704'
+tags:
+- simple
+turns:
+- caller: Hi, I'd like 4 Mushroom taco add cheese, please.
+  agent:
+    tools:
+    - - add_item
+      - item: Mushroom taco
+        quantity: 4
+        modifiers:
+        - add cheese
+- caller: That's all.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Yes, that's right. It's for Sam.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Sam
+expect:
+  outcome: ordered
+  subtotal: '17.00'
+  lines:
+  - item: mushroom-taco
+    quantity: 4
+    modifiers:
+    - add-cheese

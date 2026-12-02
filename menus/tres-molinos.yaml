@@ -10,10 +10,34 @@ restaurant:
   timezone: Europe/Berlin
   pickup_minutes: 20
   languages: [de, en, es]   # the first is the greeting language
+  # Opening hours (restaurant time) and pickup slots. The agent takes orders only while open and only for a pickup
+  # slot (now + pickup_minutes, rounded up to slot_minutes) that is not after closing. Exceptions override the week.
+  hours:
+    slot_minutes: 5
+    weekly:
+      mon: []
+      tue: ["11:00-21:00"]
+      wed: ["11:00-21:00"]
+      thu: ["11:00-21:00"]
+      fri: ["11:00-21:00"]
+      sat: ["11:00-21:00"]
+      sun: ["11:00-21:00"]
+    exceptions:
+      - {date: 2026-12-24, hours: ["11:00-15:00"], name: {de: "Heiligabend", en: "Christmas Eve", es: "Nochebuena"}}
+      - {date: 2026-12-25, closed: true, name: {de: "den ersten Weihnachtsfeiertag", en: "Christmas Day", es: "Navidad"}}
+      - {date: 2026-12-26, closed: true, name: {de: "den zweiten Weihnachtsfeiertag", en: "Boxing Day", es: "San Esteban"}}
+      - {date: 2026-12-31, hours: ["11:00-17:00"], name: {de: "Silvester", en: "New Year's Eve", es: "Nochevieja"}}
+      - {date: 2027-01-01, closed: true, name: {de: "Neujahr", en: "New Year's Day", es: "Año Nuevo"}}
   greeting:
-    de: "Tres Molinos, hallo! Dieser Anruf wird aufgezeichnet, damit wir Ihre Bestellung prüfen können; wenn Sie das nicht möchten, sagen Sie es einfach. Was darf es sein?"
-    en: "Thanks for calling Tres Molinos. This call is recorded so we can check your order; if you'd rather it wasn't, just say so. What can we get you?"
-    es: "Gracias por llamar a Tres Molinos. Esta llamada se graba para revisar su pedido; si prefiere que no, dígalo. ¿Qué le preparamos?"
+    # Name, "AI assistant of the restaurant" (EU AI Act Art. 50), what can I get you. {recording} is where the
+    # recording notice goes, and only when recording is switched on (ORDERLINE_RECORD_CALLS).
+    de: "Tres Molinos, hallo! Hier spricht der KI-Assistent des Restaurants.{recording} Was darf ich Ihnen bringen?"
+    en: "Thanks for calling Tres Molinos. This is the restaurant's AI assistant.{recording} What can I get you?"
+    es: "Gracias por llamar a Tres Molinos. Soy el asistente de inteligencia artificial del restaurante.{recording} ¿Qué le preparo?"
+  recording_notice:
+    de: "Dieser Anruf wird aufgezeichnet, damit wir Ihre Bestellung prüfen können; wenn Sie das nicht möchten, sagen Sie es einfach."
+    en: "This call is recorded so we can check your order; if you'd rather it wasn't, just say so."
+    es: "Esta llamada se graba para revisar su pedido; si prefiere que no, dígalo."
   facts:
     de:
       - "Geöffnet Dienstag bis Sonntag, 11 bis 21 Uhr. Montags geschlossen."
@@ -83,9 +107,23 @@ modifiers:
     names: {de: "Ohne Eis", en: "No ice", es: "Sin hielo"}
     say: {de: "ohne Eis", en: "with no ice", es: "sin hielo"}
     aliases: ["without ice", "sin hielo", "kein eis"]
+  # The options of a required choice (a combo's drink). They cost nothing extra; the choice is part of the combo price.
+  drink-horchata:
+    names: {de: "mit Horchata", en: "with horchata", es: "con horchata"}
+    say: {de: "mit Horchata", en: "with a horchata", es: "con horchata"}
+    aliases: ["horchata", "mit horchata", "con horchata"]
+  drink-jamaica:
+    names: {de: "mit Agua de Jamaica", en: "with agua de jamaica", es: "con agua de jamaica"}
+    say: {de: "mit Agua de Jamaica", en: "with an agua de jamaica", es: "con agua de jamaica"}
+    aliases: ["jamaica", "hibiscus", "hibiskus", "agua de jamaica", "mit jamaica", "con jamaica"]
+  drink-coke:
+    names: {de: "mit Cola", en: "with a Mexican Coke", es: "con Coca-Cola"}
+    say: {de: "mit Cola", en: "with a Mexican Coke", es: "con Coca-Cola"}
+    aliases: ["coke", "cola", "coca cola", "coca", "mit cola", "con coca"]
 
 items:
   - id: al-pastor-taco
+    number: 1
     category: tacos
     names: {de: "Taco al Pastor", en: "Al pastor taco", es: "Taco al pastor"}
     gender: {de: m}
@@ -93,6 +131,7 @@ items:
     price: "3.75"
     modifiers: [no-onion, no-cilantro, extra-salsa, add-cheese]
   - id: chicken-taco
+    number: 2
     category: tacos
     names: {de: "Hähnchen-Taco", en: "Chicken taco", es: "Taco de pollo"}
     gender: {de: m}
@@ -100,6 +139,7 @@ items:
     price: "3.50"
     modifiers: [no-onion, no-cilantro, extra-salsa, add-cheese]
   - id: carnitas-taco
+    number: 3
     category: tacos
     names: {de: "Carnitas-Taco", en: "Carnitas taco", es: "Taco de carnitas"}
     gender: {de: m}
@@ -107,6 +147,7 @@ items:
     price: "3.75"
     modifiers: [no-onion, no-cilantro, extra-salsa, add-cheese]
   - id: mushroom-taco
+    number: 4
     category: tacos
     names: {de: "Pilz-Taco", en: "Mushroom taco", es: "Taco de hongos"}
     gender: {de: m}
@@ -115,6 +156,7 @@ items:
     price: "3.50"
     modifiers: [no-onion, no-cilantro, extra-salsa, add-cheese]
   - id: carnitas-burrito
+    number: 5
     category: burritos
     names: {de: "Carnitas-Burrito", en: "Carnitas burrito", es: "Burrito de carnitas"}
     gender: {de: m}
@@ -122,6 +164,7 @@ items:
     price: "11.50"
     modifiers: [no-onion, no-cilantro, no-beans, add-guacamole, add-cheese, bowl]
   - id: chicken-burrito
+    number: 6
     category: burritos
     names: {de: "Hähnchen-Burrito", en: "Chicken burrito", es: "Burrito de pollo"}
     gender: {de: m}
@@ -129,6 +172,7 @@ items:
     price: "10.75"
     modifiers: [no-onion, no-cilantro, no-beans, add-guacamole, add-cheese, bowl]
   - id: chicken-quesadilla
+    number: 7
     category: quesadillas
     names: {de: "Hähnchen-Quesadilla", en: "Chicken quesadilla", es: "Quesadilla de pollo"}
     gender: {de: f, es: f}
@@ -136,6 +180,7 @@ items:
     price: "9.00"
     modifiers: [no-onion, add-guacamole, extra-salsa]
   - id: cheese-quesadilla
+    number: 8
     category: quesadillas
     names: {de: "Käse-Quesadilla", en: "Cheese quesadilla", es: "Quesadilla de queso"}
     gender: {de: f, es: f}
@@ -143,6 +188,7 @@ items:
     price: "7.50"
     modifiers: [add-guacamole, extra-salsa]
   - id: elote
+    number: 9
     category: sides
     names: {de: "Elote", en: "Elote", es: "Elote"}
     gender: {de: m}
@@ -150,6 +196,7 @@ items:
     price: "4.50"
     modifiers: [no-chili, add-cheese]
   - id: chips-and-salsa
+    number: 10
     category: sides
     names: {de: "Nachos mit Salsa", en: "Chips and salsa", es: "Totopos con salsa"}
     gender: {de: p, en: p, es: p}
@@ -158,6 +205,7 @@ items:
     price: "3.95"
     modifiers: []
   - id: chips-and-guacamole
+    number: 11
     category: sides
     names: {de: "Nachos mit Guacamole", en: "Chips and guacamole", es: "Totopos con guacamole"}
     gender: {de: p, en: p, es: p}
@@ -166,6 +214,7 @@ items:
     price: "6.50"
     modifiers: []
   - id: horchata
+    number: 12
     category: drinks
     names: {de: "Horchata", en: "Horchata", es: "Horchata"}
     gender: {de: f, es: f}
@@ -173,6 +222,7 @@ items:
     sizes: {regular: "3.25", large: "4.25"}
     modifiers: [no-ice]
   - id: agua-de-jamaica
+    number: 13
     category: drinks
     names: {de: "Agua de Jamaica", en: "Agua de jamaica", es: "Agua de jamaica"}
     gender: {de: n, es: m}   # "un agua", like "el agua"
@@ -181,6 +231,7 @@ items:
     sizes: {regular: "3.00", large: "3.75"}
     modifiers: [no-ice]
   - id: mexican-coke
+    number: 14
     category: drinks
     names: {de: "Mexikanische Cola", en: "Mexican Coke", es: "Coca-Cola mexicana"}
     gender: {de: f, es: f}
@@ -189,6 +240,20 @@ items:
     aliases: ["coke", "coca cola", "coca", "coca-cola", "cola", "mexikanische cola", "mexican cola"]
     price: "3.50"
     modifiers: []
+  - id: taco-menu
+    number: 20
+    category: menus
+    names: {de: "Taco-Menü", en: "Taco combo", es: "Menú de tacos"}
+    gender: {de: n, es: m}
+    plural: {de: "Taco-Menüs", en: "taco combos", es: "menús de tacos"}
+    aliases: ["taco menu", "taco menü", "menu de tacos", "combo", "taco-menu", "tacos combo"]
+    price: "13.50"
+    includes: [{item: al-pastor-taco, quantity: 3}]
+    choices:
+      - id: drink
+        names: {de: "Getränk", en: "drink", es: "bebida"}
+        options: [drink-horchata, drink-jamaica, drink-coke]
+    modifiers: [no-onion, extra-salsa]
 
 sizes:
   regular:

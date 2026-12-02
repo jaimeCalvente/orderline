@@ -1,0 +1,16 @@
+id: de-28-out-of-hours
+language: de
+phone: '+493023125728'
+tags:
+- out of hours
+turns:
+- caller: Hi, ich hätte gern 2 Taco al Pastor, bitte.
+  agent:
+    tools:
+    - - add_item
+      - item: Taco al Pastor
+        quantity: 2
+expect:
+  outcome: abandoned
+  lines: []
+now: '2026-12-01T20:55:00'

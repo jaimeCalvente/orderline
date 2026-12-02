@@ -1,0 +1,33 @@
+# The Orderline app. Install: see docs/operations.md. Listens on 127.0.0.1 only; Caddy is the only way in.
+[Unit]
+Description=Orderline phone-ordering agent
+After=network-online.target orderline-ollama.service orderline-piper.service
+Wants=network-online.target orderline-ollama.service orderline-piper.service
+
+[Service]
+User=orderline
+Group=orderline
+WorkingDirectory=/opt/orderline
+EnvironmentFile=/etc/orderline/orderline.env
+ExecStart=/opt/orderline/.venv/bin/uvicorn orderline.app:app_from_env --factory --host 127.0.0.1 --port 8170 --no-proxy-headers --no-access-log
+# "Started" means ready: the app warms Whisper, Kokoro, Piper and the model itself; this waits until /health/detail says ok.
+ExecStartPost=/opt/orderline/.venv/bin/python -m orderline.warmup --wait --timeout 600
+TimeoutStartSec=700
+Restart=on-failure
+RestartSec=5
+# A restart cuts calls off: use drain mode first (docs/operations.md). Give a stopping app time to finish its work.
+TimeoutStopSec=30
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/orderline
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

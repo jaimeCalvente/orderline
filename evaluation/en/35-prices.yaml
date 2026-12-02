@@ -1,0 +1,17 @@
+id: en-35-prices
+language: en
+phone: '+493023125735'
+tags:
+- prices
+turns:
+- caller: What does the Chicken burrito cost?
+  agent:
+    tools:
+    - - menu_info
+      - question: Chicken burrito
+    say: $info
+expect:
+  outcome: abandoned
+  lines: []
+  said_contains:
+  - '10.75'

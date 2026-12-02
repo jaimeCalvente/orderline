@@ -19,6 +19,7 @@ import argparse
 import asyncio
 import io
 import json
+import os
 import statistics
 import sys
 import time
@@ -148,8 +149,9 @@ class Line:
             await asyncio.sleep(0.02)
 
 
-async def run_fixture(fixture: Fixture, base_ws: str, voice: CallerVoice) -> dict:
-    async with websockets.connect(f"{base_ws}/ws/test-call", max_size=None) as ws:
+async def run_fixture(fixture: Fixture, base_ws: str, voice: CallerVoice, cookies: dict | None = None) -> dict:
+    headers = {"Cookie": "; ".join(f"{k}={v}" for k, v in cookies.items())} if cookies else None
+    async with websockets.connect(f"{base_ws}/ws/test-call", max_size=None, additional_headers=headers) as ws:
         line = Line(ws)
         reader, sender = asyncio.create_task(line.reader()), asyncio.create_task(line.sender())
         # The greeting: wait for it to start and finish.
@@ -239,11 +241,17 @@ async def main_async(args) -> int:
     fixtures = [f for f in load_fixtures() if not args.only or args.only in f.id]
     voice = CallerVoice(args.piper_url, args.piper_voice)
     http_base = args.url.replace("ws://", "http://").replace("wss://", "https://")
+    cookies = None
+    if args.user:  # a demo server on 127.0.0.1 needs no login; any other server does
+        password = os.environ.get(args.password_env, "")
+        login = httpx.post(f"{http_base}/api/login", json={"username": args.user, "password": password}, timeout=10)
+        login.raise_for_status()
+        cookies = dict(login.cookies)
     results = []
     for fixture in fixtures:
-        played = await run_fixture(fixture, args.url, voice)
+        played = await run_fixture(fixture, args.url, voice, cookies)
         await asyncio.sleep(1.5)
-        call = httpx.get(f"{http_base}/api/calls/{played['call_id']}", timeout=10).json()
+        call = httpx.get(f"{http_base}/api/calls/{played['call_id']}", cookies=cookies, timeout=10).json()
         result = score_call(fixture, call, menu) | {"round_trips": played["round_trips"]}
         results.append(result)
         mark = "pass" if result["passed"] else "FAIL " + ", ".join(k for k, v in result["checks"].items() if not v)
@@ -259,6 +267,8 @@ async def main_async(args) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--url", default="ws://127.0.0.1:8170")
+    parser.add_argument("--user", help="staff login for a server that isn't a local demo")
+    parser.add_argument("--password-env", default="ORDERLINE_PASSWORD", help="environment variable holding the password")
     parser.add_argument("--only")
     parser.add_argument("--report", type=Path)
     parser.add_argument("--model", default="qwen3.5:4b", help="for the report title")

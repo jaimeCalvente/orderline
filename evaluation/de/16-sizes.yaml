@@ -1,0 +1,30 @@
+id: de-16-sizes
+language: de
+phone: '+493023125716'
+tags:
+- sizes
+turns:
+- caller: Hallo, ich hätte gern 1 Horchata groß, bitte.
+  agent:
+    tools:
+    - - add_item
+      - item: Horchata
+        quantity: 1
+        size: groß
+- caller: Das war's.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Ja, stimmt. Auf den Namen Tobias.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Tobias
+expect:
+  outcome: ordered
+  subtotal: '4.25'
+  lines:
+  - item: horchata
+    quantity: 1
+    size: large

@@ -1,0 +1,28 @@
+id: en-09-numbers
+language: en
+phone: '+493023125709'
+tags:
+- numbers
+turns:
+- caller: Hi, I'd like 1x Number 6, please.
+  agent:
+    tools:
+    - - add_item
+      - item: Number 6
+        quantity: 1
+- caller: That's all.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Yes, that's right. It's for Rob.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Rob
+expect:
+  outcome: ordered
+  subtotal: '10.75'
+  lines:
+  - item: chicken-burrito
+    quantity: 1

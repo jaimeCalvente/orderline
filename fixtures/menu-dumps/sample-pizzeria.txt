@@ -1,0 +1,17 @@
+PIZZERIA BEISPIEL (made-up sample menu for tests, not a real restaurant)
+
+PIZZA
+1. Margherita .......... 8,50
+   Tomate, Mozzarella, Basilikum
+2. Salami ............... 9,50
+3. Funghi               9,00
+12. Quattro Formaggi    11,50 €
+
+SALATE:
+20 Gemischter Salat   klein 4,50 / gross 7,00
+21. Caprese 8.90
+
+GETRÄNKE
+Cola 0,33l    2,80
+Wasser   still 2,50 / sparkling 2,50 / 1l 4,00
+Tagessuppe

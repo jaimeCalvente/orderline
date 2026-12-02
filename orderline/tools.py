@@ -67,7 +67,9 @@ TOOLS: list[dict] = [
     },
     {
         "name": "confirm_order",
-        "description": "Only after the caller said yes to the read-back. Sends the order to the kitchen once.",
+        "description": "Only after the caller said yes to the read-back, in a later turn than read_back (never in the "
+                       "same turn). Sends the order to the kitchen once. Very "
+                       "large orders are refused: staff must call the caller back; say so, then say goodbye.",
         "parameters": {
             "type": "object",
             "properties": {"customer_name": {"type": "string", "description": "Name for the pickup."}},

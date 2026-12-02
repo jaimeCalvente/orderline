@@ -1,0 +1,33 @@
+id: es-03-simple
+language: es
+phone: '+493023125703'
+tags:
+- simple
+turns:
+- caller: Buenos días, quisiera 1 Burrito de carnitas y 1 Totopos con salsa, por favor.
+  agent:
+    tools:
+    - - add_item
+      - item: Burrito de carnitas
+        quantity: 1
+    - - add_item
+      - item: Totopos con salsa
+        quantity: 1
+- caller: Eso es todo.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Sí, correcto. A nombre de Ana.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Ana
+expect:
+  outcome: ordered
+  subtotal: '15.45'
+  lines:
+  - item: carnitas-burrito
+    quantity: 1
+  - item: chips-and-salsa
+    quantity: 1

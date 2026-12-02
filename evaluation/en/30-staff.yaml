@@ -1,0 +1,14 @@
+id: en-30-staff
+language: en
+phone: '+493023125730'
+tags:
+- staff
+turns:
+- caller: I have a complaint, can I talk to the manager?
+  agent:
+    tools:
+    - - transfer_to_staff
+      - reason: complaint
+expect:
+  outcome: staff
+  lines: []

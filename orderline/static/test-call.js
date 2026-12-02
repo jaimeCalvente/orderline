@@ -1,7 +1,8 @@
 // A test call from the browser: microphone to the same pipeline a phone call uses, the agent's voice back,
 // and the conversation and cart as they happen.
-import { $, api, h, money } from "./dom.js";
+import { $, api, h, lineName, money } from "./dom.js";
 import { icon } from "./icons.js";
+import { t } from "./i18n.js";
 import { shell } from "./shell.js";
 
 const OUT_RATE = 24000;
@@ -18,16 +19,16 @@ function setStatus(...children) {
 function intro(voice) {
   if (!voice.available) {
     setStatus(
-      h("h2", { class: "aside-h" }, "The voice pipeline isn't ready"),
+      h("h2", { class: "aside-h" }, t("testcall.not_ready")),
       h("p", {}, voice.reason),
-      h("p", {}, h("small", {}, "Test calls run through voice detection, faster-whisper, the model in Ollama and Kokoro, all on this machine.")));
+      h("p", {}, h("small", {}, t("testcall.not_ready_note"))));
     return;
   }
-  const engine = voice.engine === "realtime" ? "OpenAI Realtime (paid per minute)" : `this machine: faster-whisper ${voice.whisper}, ${voice.model} in Ollama, Kokoro`;
+  const engine = voice.engine === "realtime" ? t("testcall.engine_realtime") : t("testcall.engine_local", { whisper: voice.whisper, model: voice.model });
   setStatus(
-    h("p", {}, `The agent runs on ${engine}. Speak English or Spanish, order from the menu, change your mind, interrupt it.`),
-    h("p", {}, h("small", {}, "The call is recorded on this machine, like a phone call, and appears on the board and in call review.")),
-    h("div", {}, h("button", { class: "btn primary", type: "button", id: "start", onclick: start }, icon("phone"), "Start the call")));
+    h("p", {}, t("testcall.intro", { engine })),
+    h("p", {}, h("small", {}, t("testcall.recorded_note"))),
+    h("div", {}, h("button", { class: "btn primary", type: "button", id: "start", onclick: start }, icon("phone"), t("testcall.start"))));
 }
 
 function playPcm(buffer) {
@@ -63,10 +64,10 @@ function line(role, text) {
 
 function showCart(cart) {
   $("#mini-cart").replaceChildren(...(cart.lines.length ? cart.lines.map((l) => h("div", { class: "t-line" },
-    h("span", { class: "q num" }, l.quantity), h("b", {}, l.size_name && !["regular", "normal"].includes(l.size_name) ? `${l.name}, ${l.size_name}` : l.name),
+    h("span", { class: "q num" }, l.quantity), h("b", {}, lineName(l)),
     h("span", { class: "p num" }, money(l.total)), l.modifiers.length ? h("small", {}, l.modifiers.join(", ")) : null))
-    : [h("div", { class: "t-line none" }, "Nothing in the cart yet.")]),
-  h("div", { class: "t-line" }, h("span"), h("b", {}, "Subtotal"), h("span", { class: "p num" }, money(cart.subtotal))));
+    : [h("div", { class: "t-line none" }, t("ticket.empty"))]),
+  h("div", { class: "t-line" }, h("span"), h("b", {}, t("cart.subtotal")), h("span", { class: "p num" }, money(cart.subtotal))));
 }
 
 async function start() {
@@ -74,7 +75,7 @@ async function start() {
   try {
     micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   } catch {
-    setStatus(h("p", {}, "The browser didn't allow the microphone. Allow it for this page and try again."));
+    setStatus(h("p", {}, t("testcall.mic_denied")));
     return;
   }
   context = new AudioContext();
@@ -86,11 +87,11 @@ async function start() {
   const meter = h("i");
   const reply = h("b", { class: "num" }, "–");
   setStatus(
-    h("div", { class: "c-head" }, h("h1", {}, "On the call", h("span", { class: "tag-live" }, h("span", { class: "pulse" }), "Live")),
-      h("div", { class: "acts" }, h("a", { class: "btn", id: "open", href: "/", hidden: true }, "Open on the board"),
-        h("button", { class: "btn primary", type: "button", onclick: hangUp }, icon("stop", "s"), "Hang up"))),
+    h("div", { class: "c-head" }, h("h1", {}, t("testcall.on_call"), h("span", { class: "tag-live" }, h("span", { class: "pulse" }), t("testcall.live"))),
+      h("div", { class: "acts" }, h("a", { class: "btn", id: "open", href: "/", hidden: true }, t("testcall.open_board")),
+        h("button", { class: "btn primary", type: "button", onclick: hangUp }, icon("stop", "s"), t("testcall.hang_up")))),
     h("div", { class: "meter", "aria-hidden": "true" }, meter),
-    h("p", { class: "keyrow" }, h("span", {}, "Last reply ", reply, " ms")),
+    h("p", { class: "keyrow" }, h("span", {}, t("testcall.last_reply"), " ", reply, " ms")),
     h("div", { class: "convo", id: "lines" }),
     h("div", { class: "t-lines", id: "mini-cart" }));
   showCart({ lines: [], subtotal: "0" });
@@ -114,7 +115,7 @@ async function start() {
   socket.onclose = (event) => {
     stopAudio();
     if (event.reason) $("#status").append(h("p", {}, event.reason));
-    $("#status").append(h("p", {}, "The call has ended. ", h("a", { href: "/calls" }, "See it in call review"), "."));
+    $("#status").append(h("p", {}, t("testcall.ended"), " ", h("a", { href: "/calls" }, t("testcall.see_review"))));
   };
 }
 

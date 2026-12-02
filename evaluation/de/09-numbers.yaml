@@ -1,0 +1,28 @@
+id: de-09-numbers
+language: de
+phone: '+493023125709'
+tags:
+- numbers
+turns:
+- caller: Hallo, ich hätte gern 1x Nummer 6, bitte.
+  agent:
+    tools:
+    - - add_item
+      - item: Nummer 6
+        quantity: 1
+- caller: Das war's.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Ja, stimmt. Auf den Namen Jonas.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Jonas
+expect:
+  outcome: ordered
+  subtotal: '10.75'
+  lines:
+  - item: chicken-burrito
+    quantity: 1

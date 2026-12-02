@@ -1,0 +1,28 @@
+id: es-11-numbers
+language: es
+phone: '+493023125711'
+tags:
+- numbers
+turns:
+- caller: Buenos días, quisiera 2x Número 14, por favor.
+  agent:
+    tools:
+    - - add_item
+      - item: Número 14
+        quantity: 2
+- caller: Eso es todo.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Sí, correcto. A nombre de Marisol.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Marisol
+expect:
+  outcome: ordered
+  subtotal: '7.00'
+  lines:
+  - item: mexican-coke
+    quantity: 2

@@ -1,0 +1,18 @@
+# One backup run (started by orderline-backup.timer, or by hand: systemctl start orderline-backup).
+[Unit]
+Description=Orderline backup (SQLite snapshot, restic to EU storage)
+After=orderline.service
+
+[Service]
+Type=oneshot
+User=orderline
+Group=orderline
+WorkingDirectory=/opt/orderline
+EnvironmentFile=/etc/orderline/orderline.env
+EnvironmentFile=/etc/orderline/backup.env
+ExecStart=/opt/orderline/deploy/backup/backup.sh
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/orderline /var/tmp

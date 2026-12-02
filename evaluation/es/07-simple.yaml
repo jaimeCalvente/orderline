@@ -1,0 +1,34 @@
+id: es-07-simple
+language: es
+phone: '+493023125707'
+tags:
+- simple
+turns:
+- caller: Hola, quisiera 1 Quesadilla de queso y 1 Agua de jamaica, por favor.
+  agent:
+    tools:
+    - - add_item
+      - item: Quesadilla de queso
+        quantity: 1
+    - - add_item
+      - item: Agua de jamaica
+        quantity: 1
+- caller: Eso es todo.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Sí, correcto. A nombre de Javier.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Javier
+expect:
+  outcome: ordered
+  subtotal: '10.50'
+  lines:
+  - item: cheese-quesadilla
+    quantity: 1
+  - item: agua-de-jamaica
+    quantity: 1
+    size: regular

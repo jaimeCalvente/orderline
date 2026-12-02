@@ -1,0 +1,28 @@
+id: es-38-big-order
+language: es
+phone: '+493023125738'
+tags:
+- big order
+turns:
+- caller: Hola, quisiera 16 Taco al pastor, por favor.
+  agent:
+    tools:
+    - - add_item
+      - item: Taco al pastor
+        quantity: 16
+- caller: Eso es todo.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Sí, correcto. A nombre de Lucía.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Lucía
+expect:
+  outcome: staff
+  lines:
+  - item: al-pastor-taco
+    quantity: 16
+  held: true

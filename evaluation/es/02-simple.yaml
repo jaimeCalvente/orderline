@@ -1,0 +1,38 @@
+id: es-02-simple
+language: es
+phone: '+493023125702'
+tags:
+- simple
+turns:
+- caller: Buenas, quisiera 2 Taco de pollo sin cebolla y 1 Horchata, por favor.
+  agent:
+    tools:
+    - - add_item
+      - item: Taco de pollo
+        quantity: 2
+        modifiers:
+        - sin cebolla
+    - - add_item
+      - item: Horchata
+        quantity: 1
+- caller: Eso es todo.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Sí, correcto. A nombre de Diego.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Diego
+expect:
+  outcome: ordered
+  subtotal: '10.25'
+  lines:
+  - item: chicken-taco
+    quantity: 2
+    modifiers:
+    - no-onion
+  - item: horchata
+    quantity: 1
+    size: regular

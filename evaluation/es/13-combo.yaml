@@ -1,0 +1,35 @@
+id: es-13-combo
+language: es
+phone: '+493023125713'
+tags:
+- combo
+turns:
+- caller: Hola, quisiera Menú de tacos, por favor.
+  agent:
+    tools:
+    - - add_item
+      - item: Menú de tacos
+- caller: Con horchata.
+  agent:
+    tools:
+    - - set_modifier
+      - item: Menú de tacos
+        modifier: horchata
+- caller: Eso es todo.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Sí, correcto. A nombre de Ana.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Ana
+expect:
+  outcome: ordered
+  subtotal: '13.50'
+  lines:
+  - item: taco-menu
+    quantity: 1
+    modifiers:
+    - drink-horchata

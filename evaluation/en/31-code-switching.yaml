@@ -1,0 +1,42 @@
+id: en-31-code-switching
+language: en
+phone: '+493023125731'
+tags:
+- code-switching
+turns:
+- caller: Hi, I'd like 2 Al pastor taco, please.
+  agent:
+    tools:
+    - - add_item
+      - item: Al pastor taco
+        quantity: 2
+- caller: Hola, quisiera 1 Horchata grande, por favor.
+  language: es
+  agent:
+    tools:
+    - - set_language
+      - language: es
+    - - add_item
+      - item: Horchata
+        quantity: 1
+        size: grande
+- caller: Eso es todo.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Sí, correcto. A nombre de Dana.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Dana
+expect:
+  outcome: ordered
+  subtotal: '11.75'
+  lines:
+  - item: al-pastor-taco
+    quantity: 2
+  - item: horchata
+    quantity: 1
+    size: large
+  language: es

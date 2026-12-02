@@ -1,0 +1,14 @@
+id: de-30-staff
+language: de
+phone: '+493023125730'
+tags:
+- staff
+turns:
+- caller: Ich habe eine Beschwerde, bitte einen Mitarbeiter.
+  agent:
+    tools:
+    - - transfer_to_staff
+      - reason: complaint
+expect:
+  outcome: staff
+  lines: []

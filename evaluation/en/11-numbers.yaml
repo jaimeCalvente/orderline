@@ -1,0 +1,28 @@
+id: en-11-numbers
+language: en
+phone: '+493023125711'
+tags:
+- numbers
+turns:
+- caller: 'Good afternoon, I''d like 2x #14, please.'
+  agent:
+    tools:
+    - - add_item
+      - item: '#14'
+        quantity: 2
+- caller: That's all.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Yes, that's right. It's for Sam.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Sam
+expect:
+  outcome: ordered
+  subtotal: '7.00'
+  lines:
+  - item: mexican-coke
+    quantity: 2

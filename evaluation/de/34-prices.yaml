@@ -1,0 +1,17 @@
+id: de-34-prices
+language: de
+phone: '+493023125734'
+tags:
+- prices
+turns:
+- caller: Was kostet die Horchata?
+  agent:
+    tools:
+    - - menu_info
+      - question: Horchata
+    say: $info
+expect:
+  outcome: abandoned
+  lines: []
+  said_contains:
+  - 3,25

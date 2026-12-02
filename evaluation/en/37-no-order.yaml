@@ -1,0 +1,14 @@
+id: en-37-no-order
+language: en
+phone: '+493023125737'
+tags:
+- no order
+turns:
+- caller: Hello, I'd like a pepperoni pizza, please.
+  agent:
+    tools:
+    - - add_item
+      - item: a pepperoni pizza
+expect:
+  outcome: abandoned
+  lines: []

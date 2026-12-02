@@ -1,0 +1,28 @@
+id: es-01-simple
+language: es
+phone: '+493023125701'
+tags:
+- simple
+turns:
+- caller: Hola, quisiera 3 Taco al pastor, por favor.
+  agent:
+    tools:
+    - - add_item
+      - item: Taco al pastor
+        quantity: 3
+- caller: Eso es todo.
+  agent:
+    tools:
+    - - read_back
+      - {}
+- caller: Sí, correcto. A nombre de Lucía.
+  agent:
+    tools:
+    - - confirm_order
+      - customer_name: Lucía
+expect:
+  outcome: ordered
+  subtotal: '11.25'
+  lines:
+  - item: al-pastor-taco
+    quantity: 3

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-i18n="title.privacy">Privacy | Orderline</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/static/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/app.css">
+<script type="module" src="/static/privacy.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/"><span class="mark"><i data-icon="phone"></i></span>Orderline</a>
+  <nav class="tabs" aria-label="Main" data-i18n-aria="nav.main">
+      <a href="/"><i data-icon="board"></i><span data-i18n="nav.service">Service</span></a>
+      <a href="/orders"><i data-icon="ticket"></i><span data-i18n="nav.orders">Orders</span></a>
+      <a href="/calls"><i data-icon="play"></i><span data-i18n="nav.calls">Call review</span></a>
+      <a href="/menu"><i data-icon="menu"></i><span data-i18n="nav.menu">Menu</span></a>
+  </nav>
+  <div class="right"></div>
+</header>
+<main class="page">
+  <div class="obj">
+    <div><h1 data-i18n="privacy.heading">Delete a caller's data</h1><p data-i18n="privacy.intro">Removes every call, transcript, recording and order stored for one phone number. Check what would go first.</p></div>
+  </div>
+  <section class="panel privacy">
+    <form id="form" autocomplete="off">
+      <label><span data-i18n="privacy.phone_label">Phone number</span> <input name="phone" inputmode="tel" required></label>
+      <label class="check"><input type="checkbox" id="confirm"> <span data-i18n="privacy.confirm">I understand that this cannot be undone.</span></label>
+      <div class="acts">
+        <button class="btn" type="submit" id="preview" data-i18n="privacy.preview">Show what would be removed</button>
+        <button class="btn primary" type="button" id="delete" disabled data-i18n="privacy.delete">Delete</button>
+      </div>
+    </form>
+    <p id="result" role="status"></p>
+  </section>
+</main>
+<nav class="mobile-tabs" aria-label="Main" data-i18n-aria="nav.main">
+  <a href="/"><i data-icon="board"></i><span data-i18n="nav.service">Service</span></a>
+  <a href="/orders"><i data-icon="ticket"></i><span data-i18n="nav.orders">Orders</span></a>
+  <a href="/calls"><i data-icon="play"></i><span data-i18n="nav.calls">Call review</span></a>
+  <a href="/menu"><i data-icon="menu"></i><span data-i18n="nav.menu">Menu</span></a>
+</nav>
+</body>
+</html>
