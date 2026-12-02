@@ -84,6 +84,7 @@ def test_the_token_belongs_to_one_call_and_runs_out(tmp_path):
 
 def test_the_twiml_hands_twilio_a_token_for_this_call(tmp_path):
     c = TestClient(create_app(settings(tmp_path)))
+    c.app.state.health_check = lambda: True
     form = {"CallSid": "CA77", "From": "+15125550143"}
     good = twilio_signature("secret", f"{PUBLIC}/twilio/voice", form)
     text = c.post("/twilio/voice", data=form, headers={"X-Twilio-Signature": good}).text

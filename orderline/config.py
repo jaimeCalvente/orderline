@@ -53,6 +53,12 @@ class Settings:
     max_concurrent_calls: int = 4         # more callers hear a short message and are hung up
     order_max_total: Decimal = Decimal("80")   # orders above this (restaurant currency) need a staff callback
     order_max_items: int = 15             # orders with more items than this need a staff callback
+    # Never leave a caller in silence (M4): how long each stage of a reply may take before the call goes to staff.
+    stage_timeout_stt: float = 8.0        # caller stopped talking -> transcript (twice in a row; noise has no transcript)
+    stage_timeout_llm: float = 10.0       # transcript -> first words from the model
+    stage_timeout_tts: float = 6.0        # first words -> first audio from the voice
+    health_timeout: float = 3.0           # seconds the pre-check before <Connect> may take
+    health_cache_seconds: float = 10.0    # a healthy answer is reused for this long
 
     @property
     def db_path(self) -> Path:
@@ -97,4 +103,9 @@ class Settings:
             max_concurrent_calls=int(env("ORDERLINE_MAX_CONCURRENT_CALLS", "4")),
             order_max_total=Decimal(env("ORDERLINE_ORDER_MAX_TOTAL", "80")),
             order_max_items=int(env("ORDERLINE_ORDER_MAX_ITEMS", "15")),
+            stage_timeout_stt=float(env("ORDERLINE_STAGE_TIMEOUT_STT", "8")),
+            stage_timeout_llm=float(env("ORDERLINE_STAGE_TIMEOUT_LLM", "10")),
+            stage_timeout_tts=float(env("ORDERLINE_STAGE_TIMEOUT_TTS", "6")),
+            health_timeout=float(env("ORDERLINE_HEALTH_TIMEOUT", "3")),
+            health_cache_seconds=float(env("ORDERLINE_HEALTH_CACHE_SECONDS", "10")),
         )

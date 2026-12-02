@@ -62,6 +62,7 @@ def test_unknown_hosts_are_refused(tmp_path):
 
 def test_twilio_webhook_checks_the_signature(tmp_path):
     with client(tmp_path, demo=False, twilio_auth_token="secret", public_url="https://orders.example.test") as c:
+        c.app.state.health_check = lambda: True   # the agent is healthy; the pre-check has its own tests
         form = {"CallSid": "CA123", "From": "+15125550143"}
         assert c.post("/twilio/voice", data=form, headers={"X-Twilio-Signature": "wrong"}).status_code == 403
         good = twilio_signature("secret", "https://orders.example.test/twilio/voice", form)

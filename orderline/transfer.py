@@ -86,8 +86,18 @@ class Transfers:
     async def start(self, session, apology: str | None = None) -> bool:
         """Move the live call to the staff phone. `apology` (when the agent failed) is said first by Twilio's own
         voice, so it works even if our speech stack is the thing that broke. False if the call could not be moved."""
-        if not self.available or not session.call_sid:
+        if not session.call_sid or not self.rest.configured:
             return False
+        if not self.available:
+            # No staff phone to dial: Twilio's voice still says the apology, then the call ends (never silence).
+            if not apology:
+                return False
+            try:
+                await self.rest.update_call(session.call_sid, response(say(apology, session.language), "<Hangup/>"))
+            except httpx.HTTPError as problem:
+                log.error("apology failed for %s: %s", session.id, type(problem).__name__)
+                return False
+            return True
         intro = apology or CONNECTING.get(session.language, CONNECTING["en"])
         try:
             await self.rest.update_call(session.call_sid, self.dial_twiml(session.language, call_id=session.id, intro=intro))

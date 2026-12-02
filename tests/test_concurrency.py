@@ -14,7 +14,9 @@ PUBLIC = "https://orders.example.test"
 def twilio(tmp_path, **overrides) -> TestClient:
     settings = Settings(data_dir=tmp_path, demo=False, allowed_hosts=("testserver",), twilio_auth_token="secret",
                         public_url=PUBLIC, **overrides)
-    return TestClient(create_app(settings))
+    c = TestClient(create_app(settings))
+    c.app.state.health_check = lambda: True   # the agent is healthy; the pre-check has its own tests
+    return c
 
 
 def ring(c, call_sid):

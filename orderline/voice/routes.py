@@ -12,6 +12,7 @@ import contextlib
 import hashlib
 import hmac
 import importlib.util
+import inspect
 import json
 import time
 from xml.sax.saxutils import quoteattr
@@ -149,11 +150,59 @@ def busy_twiml(language: str) -> str:
             f"<Say language={quoteattr(SAY_LANGUAGES.get(language, 'en-US'))}>{text}</Say><Hangup/></Response>")
 
 
+UNAVAILABLE = {
+    "de": "Entschuldigung, unser Bestellassistent ist gerade nicht erreichbar. Bitte rufen Sie in ein paar Minuten noch "
+          "einmal an.",
+    "en": "Sorry, our ordering assistant isn't available right now. Please call again in a few minutes.",
+    "es": "Lo sentimos, nuestro asistente de pedidos no está disponible ahora mismo. Por favor, llame de nuevo en unos "
+          "minutos.",
+}
+UNAVAILABLE_TRANSFER = {
+    "de": "Entschuldigung, unser Bestellassistent ist gerade nicht erreichbar. Ich verbinde Sie mit einem Mitarbeiter.",
+    "en": "Sorry, our ordering assistant isn't available right now. I'm connecting you with a member of staff.",
+    "es": "Lo sentimos, nuestro asistente de pedidos no está disponible. Le paso con una persona del equipo.",
+}
+
+
 def install_voice_routes(app: FastAPI) -> None:
     settings = app.state.settings
     pending: dict[str, float] = {}   # call SIDs answered with a stream but not yet connected, with their deadline
     used_tokens: dict[str, float] = {}
     transfers = app.state.transfers = Transfers(settings, app.state.store, app.state.events)
+    health = {"ok_until": 0.0}
+
+    async def default_health_check() -> bool:
+        """Is the agent able to answer this call? The voice stack as voice_available sees it (models, Ollama, Piper),
+        within health_timeout; a healthy answer is reused for health_cache_seconds."""
+        if time.monotonic() < health["ok_until"]:
+            return True
+        try:
+            status = await asyncio.wait_for(asyncio.to_thread(voice_available, settings, app.state.menu.languages),
+                                            settings.health_timeout)
+        except (TimeoutError, Exception):
+            return False
+        if status["available"]:
+            health["ok_until"] = time.monotonic() + settings.health_cache_seconds
+        return bool(status["available"])
+
+    app.state.health_check = default_health_check
+
+    async def agent_is_healthy() -> bool:
+        try:
+            result = app.state.health_check()
+            return bool(await result if inspect.isawaitable(result) else result)
+        except Exception:
+            return False
+
+    def unavailable_twiml(caller: str | None, why: str) -> str:
+        """The agent can't take this call: ring the restaurant instead, or say sorry and hang up. Never silence."""
+        language = app.state.menu.languages[0]
+        if transfers.available:
+            return transfers.dial_twiml(language, caller=caller, why=why,
+                                        intro=UNAVAILABLE_TRANSFER.get(language, UNAVAILABLE_TRANSFER["en"]))
+        text = UNAVAILABLE.get(language, UNAVAILABLE["en"])
+        return ('<?xml version="1.0" encoding="UTF-8"?><Response>'
+                f"<Say language={quoteattr(SAY_LANGUAGES.get(language, 'en-US'))}>{text}</Say><Hangup/></Response>")
 
     def calls_in_progress() -> int:
         now = time.monotonic()
@@ -209,6 +258,8 @@ def install_voice_routes(app: FastAPI) -> None:
             else:
                 twiml = busy_twiml(language)
             return Response(twiml, media_type="application/xml")
+        if not await agent_is_healthy():
+            return Response(unavailable_twiml(form.get("From"), "agent unavailable"), media_type="application/xml")
         pending[call_sid] = time.monotonic() + settings.stream_token_ttl
         stream = settings.public_url.replace("https://", "wss://", 1) + "/twilio/stream"
         caller = form.get("From", "")
@@ -219,6 +270,17 @@ def install_voice_routes(app: FastAPI) -> None:
             "</Connect></Response>"
         )
         return Response(twiml, media_type="application/xml")
+
+    @app.post("/twilio/fallback")
+    async def twilio_fallback(request: Request):
+        """Twilio's fallback URL: it asks here when /twilio/voice failed or timed out. The caller gets the restaurant."""
+        if not settings.twilio_auth_token or not settings.public_url:
+            raise HTTPException(503, "Set TWILIO_AUTH_TOKEN and ORDERLINE_PUBLIC_URL to take phone calls.")
+        form = {k: str(v) for k, v in (await request.form()).items()}
+        expected = twilio_signature(settings.twilio_auth_token, f"{settings.public_url}/twilio/fallback", form)
+        if not hmac.compare_digest(expected, request.headers.get("X-Twilio-Signature", "")):
+            raise HTTPException(403, "Bad Twilio signature")
+        return Response(unavailable_twiml(form.get("From"), "voice webhook failed"), media_type="application/xml")
 
     @app.post("/twilio/transfer-result")
     async def twilio_transfer_result(request: Request):

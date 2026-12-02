@@ -142,7 +142,16 @@ uv run python -m orderline.users list
 
 ### Limits
 
-The phone line protects itself: the media stream only opens with Twilio's signature and a single-use token that expires after two minutes; a call ends after 8 minutes (`ORDERLINE_MAX_CALL_SECONDS`) or after 20 s of silence following one prompt (`ORDERLINE_IDLE_SECONDS`); beyond `ORDERLINE_MAX_CONCURRENT_CALLS` (4) callers hear a short message and are hung up (a transfer to the restaurant comes with the staff-transfer work); orders over EUR 80 or 15 items are not confirmed by the agent but held as an order in state "callback" on the board's Orders page until staff have phoned the caller; calls with a withheld number work but are shown as "Withheld number". See `.env.example` for all settings.
+The phone line protects itself: the media stream only opens with Twilio's signature and a single-use token that expires after two minutes; a call ends after 8 minutes (`ORDERLINE_MAX_CALL_SECONDS`) or after 20 s of silence following one prompt (`ORDERLINE_IDLE_SECONDS`); beyond `ORDERLINE_MAX_CONCURRENT_CALLS` (4) callers are put through to the staff phone (or hear a short message and are hung up when none is set); orders over EUR 80 or 15 items are not confirmed by the agent but held as an order in state "callback" on the board's Orders page until staff have phoned the caller; calls with a withheld number work but are shown as "Withheld number". See `.env.example` for all settings.
+
+### Honest and safe calls
+
+- The greeting says in German, English or Spanish that the caller is talking to an automated assistant, and "are you a person, a robot, an AI?" is answered by code (`orderline/identity.py`), never by the model.
+- `confirm_order` only works after the caller has answered the read-back; a confirm in the same turn is refused.
+- Opening hours, holidays and the pickup slot come from the `hours:` block in the menu YAML (`orderline/hours.py`). Out of hours the agent takes no order and says when the restaurant opens and the earliest pickup then; the model never states a time itself.
+- Staff phone (`ORDERLINE_STAFF_PHONE`, `TWILIO_ACCOUNT_SID`, `ORDERLINE_TWILIO_NUMBER`): callers who ask for a person, callers over the concurrency cap and callers whose agent failed are moved to it through Twilio's REST API. If nobody answers, staff get an SMS ticket. Point the Twilio number's fallback URL at `/twilio/fallback`.
+- A health check runs before the stream is connected; if the model, speech models or voice are down, the caller is dialled through to the restaurant instead. During a call each stage (transcription 8 s, model 10 s, voice 6 s) is timed; a stalled stage plays an apology in Twilio's own voice and transfers the call.
+- Orders held for a callback appear in an "Needs a callback" column on the Orders page with Accept and Reject; the "Alerts off" button in the top bar turns on a beep for new ones (browsers allow sound only after a click).
 
 `python -m orderline.voice.call_eval` takes `--user` and reads the password from `ORDERLINE_PASSWORD` when the server isn't a local demo.
 

@@ -86,12 +86,20 @@ class CallLimits:
     idle_seconds: int = 20
     order_max_total: Decimal = Decimal("80")
     order_max_items: int = 15
+    stage_timeouts: tuple[tuple[str, float], ...] = (("stt", 8.0), ("llm", 10.0), ("tts", 6.0))
 
     @classmethod
     def from_settings(cls, settings) -> CallLimits:
         return cls(settings.max_call_seconds, settings.idle_seconds, settings.order_max_total,
-                   settings.order_max_items)
+                   settings.order_max_items, (("stt", settings.stage_timeout_stt), ("llm", settings.stage_timeout_llm),
+                                              ("tts", settings.stage_timeout_tts)))
 
+
+# Said by Twilio's own voice when a call is moved to staff because the agent itself broke down.
+APOLOGY = {"de": "Entschuldigung, bei uns ist gerade ein technisches Problem aufgetreten. Ich verbinde Sie mit einem "
+                 "Mitarbeiter.",
+           "en": "Sorry, we're having a technical problem. I'm connecting you with a member of staff.",
+           "es": "Lo sentimos, tenemos un problema técnico. Le paso con una persona del equipo."}
 
 TRANSFER_WAIT = 8.0   # seconds a transfer waits for the agent to finish speaking
 
@@ -151,6 +159,10 @@ class CallSession:
         self.transfer_apology: str | None = None   # said first when the agent itself failed
         self._transfer_asked = 0.0
         self._transfer_sent = False
+        self._wait_stage: str | None = None   # the reply stage in progress: "stt", "llm" or "tts"
+        self._wait_since = 0.0
+        self._stt_stalls = 0                  # transcripts that never came, in a row
+        self.failed_stage: str | None = None
         self._tz = ZoneInfo(menu.restaurant.timezone)
         self._now = now or (lambda: datetime.now(self._tz))
         self.store.create_call(self.id, channel=channel, engine=engine, phone=phone, language=language,
@@ -191,6 +203,29 @@ class CallSession:
         """Somebody spoke (or the caller started to): the call isn't idle."""
         self._last_activity = self._clock()
 
+    def begin_wait(self, stage: str) -> None:
+        """A reply stage started: speech recognition ("stt"), the model ("llm") or the voice ("tts")."""
+        self._wait_stage, self._wait_since = stage, self._clock()
+
+    @property
+    def waiting_for(self) -> str | None:
+        return self._wait_stage
+
+    def end_wait(self, stage: str | None = None) -> None:
+        """The stage delivered (a transcript, words, audio) or the caller spoke again."""
+        if stage is None or stage == self._wait_stage:
+            self._wait_stage = None
+
+    def _stage_failed(self, stage: str) -> None:
+        self.failed_stage = stage
+        reason = f"Agent failure: {stage} gave no result in time"
+        self.store.add_turn(self.id, self.ms(), "system", reason, self.language)
+        self.store.update_call(self.id, staff_reason=reason)
+        if self.stage != "confirmed":   # an order that was already confirmed stays an order
+            self.stage = "staff"
+        self._publish("staff", reason=reason)
+        self.request_transfer(reason, APOLOGY.get(self.language, APOLOGY["en"]), immediately=True)
+
     def tick(self) -> tuple[str, str] | None:
         """Called about once a second while the call runs. Returns None, ("say", words) for the one idle prompt, or
         ("hangup", words) when the call has to end: the hard length limit, or silence that went on after the prompt."""
@@ -199,13 +234,23 @@ class CallSession:
         now = self._clock()
         if now - self._started >= self.limits.max_call_seconds:
             return self._limit("max_duration", MAX_LENGTH_GOODBYE)
+        if self._wait_stage and self.transfer_pending is None:
+            limit = dict(self.limits.stage_timeouts)[self._wait_stage]
+            if now - self._wait_since >= limit:
+                stage, self._wait_stage = self._wait_stage, None
+                if stage == "stt":
+                    # Noise has no transcript, so one silent stall is nothing; two in a row means recognition is down.
+                    self._stt_stalls += 1
+                    if self._stt_stalls < 2:
+                        return None
+                self._stage_failed(stage)
         if self.transfer_pending is not None:
             # Hand over once the agent has finished its sentence (but never wait long for that).
             if not self._transfer_sent and (not self.busy or now - self._transfer_asked >= TRANSFER_WAIT):
                 self._transfer_sent = True
                 return "transfer", self.transfer_apology or ""
             return None
-        if self.busy or now - self._last_activity < self.limits.idle_seconds:
+        if self.busy or self._wait_stage or now - self._last_activity < self.limits.idle_seconds:
             return None
         if self._idle_prompted:
             return self._limit("idle", IDLE_GOODBYE)
@@ -213,11 +258,12 @@ class CallSession:
         self._last_activity = now
         return "say", IDLE_PROMPT.get(self.language, IDLE_PROMPT["en"])
 
-    def request_transfer(self, reason: str, apology: str | None = None) -> None:
-        """The call is to go to the restaurant's phone; the pipeline's watchdog does it when the agent has stopped talking."""
+    def request_transfer(self, reason: str, apology: str | None = None, *, immediately: bool = False) -> None:
+        """The call is to go to the restaurant's phone; the pipeline's watchdog does it when the agent has stopped
+        talking (at once when `immediately`: a broken agent has nothing left to finish saying)."""
         if self.transfer_pending is None:
             self.transfer_pending, self.transfer_apology = reason, apology
-            self._transfer_asked = self._clock()
+            self._transfer_asked = self._clock() - (TRANSFER_WAIT if immediately else 0)
 
     def callback_words(self) -> str:
         return CALLBACK_SAY.get(self.language, CALLBACK_SAY["en"])
@@ -231,6 +277,8 @@ class CallSession:
     def caller_said(self, text: str, language: str | None = None) -> int:
         self.mark_activity()
         self._idle_prompted = False
+        self._stt_stalls = 0   # recognition works: it delivered a transcript
+        self.end_wait("stt")
         if language and language != self.language:
             self.set_language(language)
         if (language or self.language) not in self.languages:

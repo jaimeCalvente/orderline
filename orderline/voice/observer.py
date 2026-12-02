@@ -40,7 +40,7 @@ class CallObserver(BaseObserver):
     def __init__(self, session: CallSession, *, vad_stop_secs: float, vad_start_secs: float,
                  on_message: Callable[[dict], None] | None = None,
                  on_turn_end: Callable[[], None] | None = None,
-                 on_identity: Callable[[str], None] | None = None):
+                 on_identity: Callable[[str], None] | None = None, watch_stages: bool = True):
         super().__init__()
         self.session = session
         self.stop_ns = int(vad_stop_secs * 1e9)
@@ -48,12 +48,27 @@ class CallObserver(BaseObserver):
         self.on_message = on_message
         self.on_turn_end = on_turn_end
         self.on_identity = on_identity   # speaks the fixed answer to "are you a person or an AI?"
+        self.watch_stages = watch_stages  # time each reply stage (speech recognition, model, voice) for the watchdog
         self._seen: set[int] = set()
         self._reset_turn()
         self.bot_speaking = False
         self.agent_turn: int | None = None
         self.agent_text: list[str] = []
         self.barge_at: int | None = None
+
+    def _watch(self, frame) -> None:
+        session = self.session
+        if isinstance(frame, VADUserStartedSpeakingFrame):
+            session.end_wait()   # the caller is talking again: nothing is owed to them yet
+        elif isinstance(frame, VADUserStoppedSpeakingFrame):
+            session.begin_wait("stt")
+        elif isinstance(frame, TranscriptionFrame):
+            session.begin_wait("llm")
+        elif isinstance(frame, (LLMTextFrame, TTSSpeakFrame)):
+            if session.waiting_for == "llm":
+                session.begin_wait("tts")
+        elif isinstance(frame, (TTSAudioRawFrame, BotStartedSpeakingFrame)):
+            session.end_wait()
 
     def _reset_turn(self) -> None:
         self.quiet_at: int | None = None
@@ -83,6 +98,8 @@ class CallObserver(BaseObserver):
 
         if isinstance(frame, (VADUserStartedSpeakingFrame, VADUserStoppedSpeakingFrame)):
             self.session.mark_activity()   # the idle timer: somebody is talking
+        if self.watch_stages:   # the watchdog times each stage from here, see CallSession.tick
+            self._watch(frame)
         if isinstance(frame, VADUserStartedSpeakingFrame):
             if self.bot_speaking:
                 self.barge_at = now - self.start_ns

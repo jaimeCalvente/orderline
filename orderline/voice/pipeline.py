@@ -253,7 +253,9 @@ async def _run(websocket: WebSocket, *, session: CallSession, settings: Settings
     for tool in TOOLS:
         llm.register_function(tool["name"], handle_tool)
 
-    observer = CallObserver(session, vad_stop_secs=VAD_STOP_SECS, vad_start_secs=VAD_START_SECS)
+    # The Realtime engine has no separate transcript or voice stages to time; only the local pipeline is watched.
+    observer = CallObserver(session, vad_stop_secs=VAD_STOP_SECS, vad_start_secs=VAD_START_SECS,
+                            watch_stages=settings.engine != "realtime")
     worker = PipelineWorker(Pipeline(stages), params=PipelineParams(
         audio_in_sample_rate=in_rate, audio_out_sample_rate=out_rate, enable_metrics=True), observers=[observer])
 
