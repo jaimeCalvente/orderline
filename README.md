@@ -153,6 +153,14 @@ The phone line protects itself: the media stream only opens with Twilio's signat
 - A health check runs before the stream is connected; if the model, speech models or voice are down, the caller is dialled through to the restaurant instead. During a call each stage (transcription 8 s, model 10 s, voice 6 s) is timed; a stalled stage plays an apology in Twilio's own voice and transfers the call.
 - Orders held for a callback appear in an "Needs a callback" column on the Orders page with Accept and Reject; the "Alerts off" button in the top bar turns on a beep for new ones (browsers allow sound only after a click).
 
+### Menus, languages and the staff board
+
+- A restaurant is one YAML file in `menus/`: dishes with numbers ("Nummer 23", "la 23"), sizes, combos with fixed contents, required choices (the combo's drink), options, a sold-out flag, opening hours and holidays. `python -m orderline.menu_import dump.txt --name .. --city .. -o draft.yaml` turns a plain-text dump into a draft that marks everything a person must check as TODO.
+- Outside demo mode the app refuses to start if the menu lacks opening hours or a name, synonym or text in any active language (de, en, es), or still has a TODO.
+- Every fixed sentence the caller hears (identity answer, closed, busy, transfer, apology, idle, goodbyes, held and decided orders) is in `orderline/texts/{de,en,es}.json`; a test fails on a missing key.
+- The staff board speaks German, English and Spanish (`orderline/static/locales/`); each user picks a language in the top bar, and tickets show item names in it. Staff's Accept or Reject of a held order reaches the caller on the line, or by SMS with `ORDERLINE_SMS_TO_CALLERS=1`.
+- `uv run python -m orderline.evaluate --engine scripted --lang de|en|es|all` scores 38 scripted conversations per language (menu numbers, combos, sizes, changes of mind, the identity question, out of hours, staff requests, code-switching, price questions) and must report 0 wrong confirmed orders. `docs/voices.md` lists what a person still has to listen to.
+
 `python -m orderline.voice.call_eval` takes `--user` and reads the password from `ORDERLINE_PASSWORD` when the server isn't a local demo.
 
 Live calls from the browser, on your own machine:
