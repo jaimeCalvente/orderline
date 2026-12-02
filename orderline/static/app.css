@@ -330,3 +330,13 @@ kbd { font: 600 11px/1 var(--font); color: var(--muted); border: 1px solid var(-
 .aside-h { font-size: var(--fs-md); font-weight: 650; color: var(--ink); padding: 16px 18px 0; }
 @media (max-width: 720px) { .mobile-tabs { display: flex; } }
 .c-head audio { height: 36px; }
+
+/* sign-in */
+.login { max-width: 380px; margin: 48px auto 0; width: 100%; }
+.login .panel { padding: 22px; display: grid; gap: 14px; }
+.login h1 { font: 650 22px/1.15 var(--font); color: var(--ink); letter-spacing: -.02em; }
+.login form { display: grid; gap: 12px; }
+.login label { display: grid; gap: 4px; font-weight: 500; color: var(--ink); font-size: var(--fs-sm); }
+.login input { height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); font: inherit; background: var(--panel); color: var(--ink); }
+.login .error { color: var(--accent-dark); background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: var(--radius-sm); padding: 8px 10px; font-size: var(--fs-sm); }
+.top .right .link { background: none; border: 0; padding: 0; color: var(--muted); text-decoration: underline; font-size: var(--fs-sm); }

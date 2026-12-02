@@ -7,14 +7,17 @@ import asyncio
 import contextlib
 from datetime import datetime, timedelta
 from pathlib import Path
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, WebSocketException
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.requests import HTTPConnection
 
 from . import board as board_numbers
+from .auth import Auth, LoginThrottle
 from .config import Settings
 from .demo import LiveDemo, seed_service
 from .events import EventBus
@@ -25,6 +28,22 @@ from .voice.routes import install_voice_routes
 STATIC = Path(__file__).resolve().parent / "static"
 PAGES = {"/": "board.html", "/orders": "orders.html", "/calls": "calls.html", "/menu": "menu.html",
          "/test-call": "test-call.html"}
+
+SESSION_COOKIE = "orderline_session"
+LOCAL_CLIENTS = {"127.0.0.1", "::1", "localhost"}
+FORWARDED = ("x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "forwarded", "x-real-ip")
+# Everything else needs a login. /twilio/* is checked by Twilio's signature and the stream token instead.
+PUBLIC_PATHS = {"/login", "/api/login", "/api/logout", "/health"}
+PUBLIC_PREFIXES = ("/twilio/", "/static/")
+
+
+class LoginRequired(Exception):
+    pass
+
+
+class Credentials(BaseModel):
+    username: str
+    password: str
 
 
 class OrderState(BaseModel):
@@ -40,6 +59,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         for suffix in ("", "-wal", "-shm"):
             Path(f"{db_path}{suffix}").unlink(missing_ok=True)
     store = Store(db_path)
+    auth = Auth(settings.data_dir / "users.db")
+    throttle = LoginThrottle()
     events = EventBus()
     live: dict = {}
 
@@ -65,10 +86,95 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if demo:
             await demo.stop()
         store.close()
+        auth.close()
 
-    app = FastAPI(title="Orderline", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    # ---- login ---------------------------------------------------------------------------------------------------
+
+    # Demo mode can run without a login so `uvicorn` just works on a laptop. Never when the app is reachable under
+    # other host names than localhost, and never for a request that came through a proxy.
+    demo_can_be_open = (settings.demo and settings.demo_open in ("local", "any")
+                        and all(host in LOCAL_CLIENTS for host in settings.allowed_hosts))
+
+    def open_without_login(conn: HTTPConnection) -> bool:
+        if not demo_can_be_open or any(name in conn.headers for name in FORWARDED):
+            return False
+        return settings.demo_open == "any" or (conn.client is not None and conn.client.host in LOCAL_CLIENTS)
+
+    def current_user(conn: HTTPConnection) -> str | None:
+        user = auth.session_user(conn.cookies.get(SESSION_COOKIE))
+        if user is None and open_without_login(conn):
+            return "demo"
+        return user
+
+    def same_origin(conn: HTTPConnection) -> bool:
+        """Browsers send Origin on WebSocket upgrades and cross-site requests; it has to be this site."""
+        origin = conn.headers.get("origin")
+        return origin is None or origin.split("://", 1)[-1] == conn.headers.get("host")
+
+    async def guard(conn: HTTPConnection) -> None:
+        """Runs before every route, HTTP and WebSocket alike, so a new route is protected unless listed as public."""
+        path = conn.url.path
+        if path.startswith("/twilio/"):
+            return
+        websocket = conn.scope["type"] == "websocket"
+        if not same_origin(conn) and (websocket or conn.scope["method"] not in ("GET", "HEAD")):
+            if websocket:
+                raise WebSocketException(code=1008, reason="Cross-site connection")
+            raise HTTPException(403, "Cross-site request")
+        if path in PUBLIC_PATHS or path.startswith(PUBLIC_PREFIXES):
+            return
+        user = current_user(conn)
+        if user:
+            conn.state.user = user
+            return
+        if websocket:
+            raise WebSocketException(code=1008, reason="Login required")
+        raise LoginRequired
+
+    app = FastAPI(title="Orderline", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None,
+                  dependencies=[Depends(guard)])
     app.state.settings, app.state.store, app.state.menu, app.state.events, app.state.live = (
         settings, store, menu, events, live)
+    app.state.auth = auth
+
+    @app.exception_handler(LoginRequired)
+    async def login_required(request: Request, _: LoginRequired):
+        if request.method == "GET" and not request.url.path.startswith("/api/"):
+            target = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+            return RedirectResponse(f"/login?{urlencode({'next': target})}", status_code=303)
+        return JSONResponse({"detail": "Login required"}, status_code=401)
+
+    @app.get("/login", include_in_schema=False)
+    def login_page():
+        return FileResponse(STATIC / "login.html", headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/login")
+    def api_login(body: Credentials, request: Request, response: Response):
+        client = request.client.host if request.client else "?"
+        if throttle.blocked(client, body.username):
+            raise HTTPException(429, "Too many attempts. Wait a few minutes and try again.")
+        user = auth.verify(body.username, body.password)
+        if not user:
+            throttle.failed(client, body.username)
+            raise HTTPException(401, "Wrong username or password.")
+        throttle.succeeded(client, body.username)
+        token = auth.create_session(user, hours=settings.session_hours)
+        secure = settings.secure_cookies
+        if secure is None:
+            secure = bool(settings.public_url and settings.public_url.startswith("https://"))
+        response.set_cookie(SESSION_COOKIE, token, max_age=int(settings.session_hours * 3600), httponly=True,
+                            samesite="strict", secure=secure, path="/")
+        return {"user": user}
+
+    @app.post("/api/logout")
+    def api_logout(request: Request, response: Response):
+        auth.end_session(request.cookies.get(SESSION_COOKIE))
+        response.delete_cookie(SESSION_COOKIE, path="/")
+        return {"ok": True}
+
+    @app.get("/api/me")
+    def api_me(request: Request):
+        return {"user": request.state.user, "open": auth.session_user(request.cookies.get(SESSION_COOKIE)) is None}
     app.state.now = now
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(settings.allowed_hosts), www_redirect=False)
 
@@ -83,7 +189,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; "
             "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
         )
-        if request.url.path.startswith("/api/"):
+        if request.url.path.startswith("/api/") or request.url.path in PAGES or request.url.path == "/login":
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -111,7 +217,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/health")
     def health():
-        return {"ok": True, "demo": settings.demo, "live_calls": len(live)}
+        return {"ok": True}
 
     # ---- data ----------------------------------------------------------------------------------------------------
 

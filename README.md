@@ -126,6 +126,22 @@ uv run uvicorn orderline.app:app_from_env --factory --host 127.0.0.1 --port 8170
 
 Open <http://127.0.0.1:8170/>. Demo mode replays scripted calls through the real cart, tools and database, with generated reply times, and the page says so. `ORDERLINE_DEMO=0` starts with an empty board for real calls.
 
+### Logging in
+
+Only `/twilio/*` (Twilio's webhook and media stream, protected by Twilio's signature and a short-lived token), the sign-in page, its static files and a bare `/health` are public. Everything else, the board, the REST API, recordings, the live event stream and the test-call pages and WebSocket, needs a login (an HttpOnly, SameSite=Strict session cookie).
+
+- **Demo mode** (`ORDERLINE_DEMO=1`, the default) needs no login from `127.0.0.1`, and only there: not through a reverse proxy (any `X-Forwarded-*` header turns it off), not under other host names. `ORDERLINE_DEMO_OPEN=off` makes the demo ask for a login too; the compose file sets `any` because its port is bound to `127.0.0.1`.
+- **Production** (`ORDERLINE_DEMO=0`) always requires a login. Create staff accounts first (passwords are stored as scrypt hashes in `<data dir>/users.db`):
+
+```bash
+uv run python -m orderline.users add maria        # asks for the password (min. 10 characters)
+uv run python -m orderline.users set-password maria
+uv run python -m orderline.users disable maria    # also ends her sessions; `enable` undoes it
+uv run python -m orderline.users list
+```
+
+`python -m orderline.voice.call_eval` takes `--user` and reads the password from `ORDERLINE_PASSWORD` when the server isn't a local demo.
+
 Live calls from the browser, on your own machine:
 
 ```bash

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 
 
@@ -31,6 +32,21 @@ class Settings:
     twilio_auth_token: str | None = None
     public_url: str | None = None         # https URL Twilio can reach, for its webhook and media stream
     record_calls: bool = True
+    # Login (M1). Production always requires it; only demo mode can skip it, see demo_open.
+    demo_open: str = "local"              # demo mode only: "local" = no login from 127.0.0.1, "any" = no login for anyone
+                                          # who reaches the port (a container bound to 127.0.0.1), "off" = login always
+    session_hours: float = 12.0           # how long a login lasts
+    secure_cookies: bool | None = None    # None: Secure when public_url is https
+    # Media stream (M2)
+    stream_secret: str | None = None      # signs the stream token; default is derived from twilio_auth_token
+    stream_token_ttl: int = 120           # seconds the TwiML's stream token stays valid
+    stream_require_signature: bool = True  # also require Twilio's X-Twilio-Signature on the WebSocket upgrade
+    # Abuse limits (M9)
+    max_call_seconds: int = 480           # hard stop for one call
+    idle_seconds: int = 20                # silence before one prompt; the same silence again ends the call
+    max_concurrent_calls: int = 4         # more callers hear a short message and are hung up
+    order_max_total: Decimal = Decimal("80")   # orders above this (restaurant currency) need a staff callback
+    order_max_items: int = 15             # orders with more items than this need a staff callback
 
     @property
     def db_path(self) -> Path:
@@ -58,4 +74,15 @@ class Settings:
             twilio_auth_token=env("TWILIO_AUTH_TOKEN") or None,
             public_url=(env("ORDERLINE_PUBLIC_URL") or "").rstrip("/") or None,
             record_calls=_flag("ORDERLINE_RECORD_CALLS", True),
+            demo_open=env("ORDERLINE_DEMO_OPEN", "local").strip().lower(),
+            session_hours=float(env("ORDERLINE_SESSION_HOURS", "12")),
+            secure_cookies=_flag("ORDERLINE_SECURE_COOKIES", True) if env("ORDERLINE_SECURE_COOKIES") else None,
+            stream_secret=env("ORDERLINE_STREAM_SECRET") or None,
+            stream_token_ttl=int(env("ORDERLINE_STREAM_TOKEN_TTL", "120")),
+            stream_require_signature=_flag("ORDERLINE_STREAM_REQUIRE_SIGNATURE", True),
+            max_call_seconds=int(env("ORDERLINE_MAX_CALL_SECONDS", "480")),
+            idle_seconds=int(env("ORDERLINE_IDLE_SECONDS", "20")),
+            max_concurrent_calls=int(env("ORDERLINE_MAX_CONCURRENT_CALLS", "4")),
+            order_max_total=Decimal(env("ORDERLINE_ORDER_MAX_TOTAL", "80")),
+            order_max_items=int(env("ORDERLINE_ORDER_MAX_ITEMS", "15")),
         )

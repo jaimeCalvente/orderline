@@ -28,6 +28,7 @@ export async function api(path, options = {}) {
     ...options,
     body: options.body ? JSON.stringify(options.body) : undefined,
   });
+  if (response.status === 401) location.assign(`/login?next=${encodeURIComponent(location.pathname)}`);
   if (!response.ok) throw new Error(`${response.status} ${await response.text()}`);
   return response.json();
 }

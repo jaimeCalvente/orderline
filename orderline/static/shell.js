@@ -21,6 +21,15 @@ export async function shell() {
         : h("span", { class: "paid" }, icon("alert"), h("span", {}, "Audio goes to OpenAI")),
     );
   }
+  if (right) {
+    try {
+      const me = await api("/api/me");
+      if (!me.open) {
+        right.append(h("span", {}, me.user),
+          h("button", { class: "link", type: "button", onclick: async () => { await api("/api/logout", { method: "POST" }); location.assign("/login"); } }, "Sign out"));
+      }
+    } catch { /* the page still works without the account name */ }
+  }
   if (info.demo) {
     document.body.prepend(h("p", { class: "demo" },
       `Demo: ${info.restaurant.name} and its callers are fictional; calls are replayed from scripts with generated reply times.`));

@@ -4,10 +4,18 @@ from orderline.app import create_app
 from orderline.config import Settings
 from orderline.voice.routes import twilio_signature
 
+PASSWORD = "correct horse battery"
 
-def client(tmp_path, **overrides) -> TestClient:
+
+def client(tmp_path, *, login: bool = True, **overrides) -> TestClient:
+    """A test client; the board needs a login, so by default it signs in as a staff user first."""
     settings = Settings(data_dir=tmp_path, demo=overrides.pop("demo", True), allowed_hosts=("testserver",), **overrides)
-    return TestClient(create_app(settings))
+    app = create_app(settings)
+    c = TestClient(app)
+    if login:
+        app.state.auth.add_user("tester", PASSWORD)
+        assert c.post("/api/login", json={"username": "tester", "password": PASSWORD}).status_code == 200
+    return c
 
 
 def test_the_demo_board_has_a_service_and_strict_headers(tmp_path):
