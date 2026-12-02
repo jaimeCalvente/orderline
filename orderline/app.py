@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import shutil
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlencode
@@ -16,8 +17,8 @@ from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.requests import HTTPConnection
 
+from . import backup, drain, logs, privacy, warmup
 from . import board as board_numbers
-from . import logs, privacy
 from .auth import Auth, LoginThrottle
 from .config import Settings
 from .demo import LiveDemo, seed_service
@@ -114,7 +115,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             demo = LiveDemo(store, menu, events, live, now=now)
             demo.start()
         retention = None if settings.demo else asyncio.create_task(privacy.retention_loop(store, settings))
+        warming = None
+        if not settings.demo and settings.engine == "local" and settings.warm_up:
+            warming = asyncio.create_task(warmup.warm_up(settings, menu, app.state.warm))   # models ready before the first call
         yield
+        if warming:
+            warming.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await warming
         if retention:
             retention.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -159,6 +167,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(403, "Cross-site request")
         if path in PUBLIC_PATHS or path.startswith(PUBLIC_PREFIXES):
             return
+        if path == "/health/detail" and not any(name in conn.headers for name in FORWARDED) and (
+                conn.client is not None and conn.client.host in LOCAL_CLIENTS):
+            return   # for the uptime monitor and the systemd unit on this machine; anyone else needs a login
         user = current_user(conn)
         if user:
             conn.state.user = user
@@ -172,10 +183,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings, app.state.store, app.state.menu, app.state.events, app.state.live = (
         settings, store, menu, events, live)
     app.state.auth = auth
+    app.state.warm = {}
 
     @app.exception_handler(LoginRequired)
     async def login_required(request: Request, _: LoginRequired):
-        if request.method == "GET" and not request.url.path.startswith("/api/"):
+        if request.method == "GET" and not request.url.path.startswith("/api/") and request.url.path != "/health/detail":
             target = request.url.path + (f"?{request.url.query}" if request.url.query else "")
             return RedirectResponse(f"/login?{urlencode({'next': target})}", status_code=303)
         return JSONResponse({"detail": "Login required"}, status_code=401)
@@ -269,6 +281,43 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/health")
     def health():
         return {"ok": True}
+
+    @app.get("/health/detail")
+    async def health_detail():
+        """What an uptime monitor on this machine (or a signed-in admin) needs: can the agent take a call right now?
+        503 when it can't. The public /health stays minimal."""
+        from .voice.routes import voice_available
+
+        checks: dict = {}
+        try:
+            store._one("SELECT 1 AS ok")
+            checks["database"] = {"ok": True}
+        except Exception as problem:
+            checks["database"] = {"ok": False, "error": type(problem).__name__}
+        free_mb = shutil.disk_usage(settings.data_dir).free // 2**20
+        checks["disk"] = {"ok": free_mb >= 500, "free_mb": free_mb}
+        if not settings.demo:
+            try:
+                voice = await asyncio.wait_for(asyncio.to_thread(voice_available, settings, menu.languages),
+                                               settings.health_timeout + 5)
+            except (TimeoutError, Exception):
+                voice = {"available": False, "reason": "the voice check did not finish"}
+            checks["voice"] = {"ok": bool(voice["available"]), **({} if voice["available"] else {"reason": voice["reason"]})}
+            if settings.engine == "local":
+                warm = app.state.warm
+                checks["warm"] = {"ok": warmup.ready(warm), "done": bool(warm.get("done")), "steps": warm.get("steps", {})}
+        warnings = []
+        backup_age = backup.age_hours(settings.data_dir, "backup")
+        if not settings.demo and (backup_age is None or backup_age > 36):
+            warnings.append("no backup in the last 36 hours" if backup_age is not None else "no backup has run yet")
+        drill_age = backup.age_hours(settings.data_dir, "drill")
+        if not settings.demo and (drill_age is None or drill_age > 24 * 45):
+            warnings.append("no restore drill in the last 45 days" if drill_age is not None else "no restore drill yet")
+        ok = all(check["ok"] for check in checks.values())
+        body = {"ok": ok, "demo": settings.demo, "live_calls": len(live), "draining": drain.is_draining(settings.data_dir),
+                "checks": checks, "warnings": warnings,
+                "backup_age_hours": backup_age and round(backup_age, 1), "drill_age_hours": drill_age and round(drill_age, 1)}
+        return JSONResponse(body, status_code=200 if ok else 503)
 
     # ---- data ----------------------------------------------------------------------------------------------------
 

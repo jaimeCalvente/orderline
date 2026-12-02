@@ -1,0 +1,19 @@
+# Piper's own HTTP server for the German voice (GPL: kept as a separate program, never imported by Orderline).
+# Same command as `python -m orderline.voice.models --piper-server`, with the voice folder under /var/lib/orderline.
+[Unit]
+Description=Piper (German voice for Orderline)
+After=network-online.target
+
+[Service]
+User=orderline
+Group=orderline
+ExecStart=/usr/local/bin/uvx --from piper-tts[http]==1.8.0 python -m piper.http_server -m de_DE-thorsten-medium --data-dir /var/lib/orderline/piper --host 127.0.0.1 --port 5000
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/orderline /home/orderline/.cache
+
+[Install]
+WantedBy=multi-user.target

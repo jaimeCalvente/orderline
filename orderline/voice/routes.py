@@ -21,6 +21,7 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import Response
 
+from .. import drain
 from ..session import CallLimits, CallSession
 from ..spoken import spoken
 from ..texts import table
@@ -160,6 +161,8 @@ def install_voice_routes(app: FastAPI) -> None:
     async def default_health_check() -> bool:
         """Is the agent able to answer this call? The voice stack as voice_available sees it (models, Ollama, Piper),
         within health_timeout; a healthy answer is reused for health_cache_seconds."""
+        if drain.is_draining(settings.data_dir):
+            return False   # drain mode: new callers go to the restaurant while the app is restarted
         if time.monotonic() < health["ok_until"]:
             return True
         try:

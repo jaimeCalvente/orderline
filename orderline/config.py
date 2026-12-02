@@ -44,6 +44,7 @@ class Settings:
     retention_calls_days: int = 30        # transcripts, tool logs, timings and call records (phone number, name)
     retention_orders_days: int = 90       # orders, with the customer's name and number
     purge_interval_hours: float = 24.0    # how often the running app purges
+    warm_up: bool = True                  # load the models when the app starts (not in demo mode)
     log_level: str = "INFO"               # production logging; names and phone numbers are always redacted
     # Login (M1). Production always requires it; only demo mode can skip it, see demo_open.
     demo_open: str = "local"              # demo mode only: "local" = no login from 127.0.0.1, "any" = no login for anyone
@@ -104,6 +105,7 @@ class Settings:
             retention_calls_days=int(env("ORDERLINE_RETENTION_CALLS_DAYS", "30")),
             retention_orders_days=int(env("ORDERLINE_RETENTION_ORDERS_DAYS", "90")),
             purge_interval_hours=float(env("ORDERLINE_PURGE_INTERVAL_HOURS", "24")),
+            warm_up=_flag("ORDERLINE_WARM_UP", True),
             log_level=env("ORDERLINE_LOG_LEVEL", "INFO").upper(),
             demo_open=env("ORDERLINE_DEMO_OPEN", "local").strip().lower(),
             session_hours=float(env("ORDERLINE_SESSION_HOURS", "12")),
