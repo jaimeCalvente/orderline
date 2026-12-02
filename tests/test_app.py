@@ -51,7 +51,7 @@ def test_without_demo_the_board_starts_empty(tmp_path):
     with client(tmp_path, demo=False) as c:
         board = c.get("/api/board").json()
         assert board["calls"] == 0 and board["replies"]["p50"] is None and board["live"] == []
-        assert len(c.get("/api/menu").json()["items"]) == 14
+        assert len(c.get("/api/menu").json()["items"]) == 15
 
 
 def test_unknown_hosts_are_refused(tmp_path):

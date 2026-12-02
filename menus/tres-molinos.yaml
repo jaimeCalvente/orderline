@@ -107,9 +107,23 @@ modifiers:
     names: {de: "Ohne Eis", en: "No ice", es: "Sin hielo"}
     say: {de: "ohne Eis", en: "with no ice", es: "sin hielo"}
     aliases: ["without ice", "sin hielo", "kein eis"]
+  # The options of a required choice (a combo's drink). They cost nothing extra; the choice is part of the combo price.
+  drink-horchata:
+    names: {de: "mit Horchata", en: "with horchata", es: "con horchata"}
+    say: {de: "mit Horchata", en: "with a horchata", es: "con horchata"}
+    aliases: ["horchata", "mit horchata", "con horchata"]
+  drink-jamaica:
+    names: {de: "mit Agua de Jamaica", en: "with agua de jamaica", es: "con agua de jamaica"}
+    say: {de: "mit Agua de Jamaica", en: "with an agua de jamaica", es: "con agua de jamaica"}
+    aliases: ["jamaica", "hibiscus", "hibiskus", "agua de jamaica", "mit jamaica", "con jamaica"]
+  drink-coke:
+    names: {de: "mit Cola", en: "with a Mexican Coke", es: "con Coca-Cola"}
+    say: {de: "mit Cola", en: "with a Mexican Coke", es: "con Coca-Cola"}
+    aliases: ["coke", "cola", "coca cola", "coca", "mit cola", "con coca"]
 
 items:
   - id: al-pastor-taco
+    number: 1
     category: tacos
     names: {de: "Taco al Pastor", en: "Al pastor taco", es: "Taco al pastor"}
     gender: {de: m}
@@ -117,6 +131,7 @@ items:
     price: "3.75"
     modifiers: [no-onion, no-cilantro, extra-salsa, add-cheese]
   - id: chicken-taco
+    number: 2
     category: tacos
     names: {de: "Hähnchen-Taco", en: "Chicken taco", es: "Taco de pollo"}
     gender: {de: m}
@@ -124,6 +139,7 @@ items:
     price: "3.50"
     modifiers: [no-onion, no-cilantro, extra-salsa, add-cheese]
   - id: carnitas-taco
+    number: 3
     category: tacos
     names: {de: "Carnitas-Taco", en: "Carnitas taco", es: "Taco de carnitas"}
     gender: {de: m}
@@ -131,6 +147,7 @@ items:
     price: "3.75"
     modifiers: [no-onion, no-cilantro, extra-salsa, add-cheese]
   - id: mushroom-taco
+    number: 4
     category: tacos
     names: {de: "Pilz-Taco", en: "Mushroom taco", es: "Taco de hongos"}
     gender: {de: m}
@@ -139,6 +156,7 @@ items:
     price: "3.50"
     modifiers: [no-onion, no-cilantro, extra-salsa, add-cheese]
   - id: carnitas-burrito
+    number: 5
     category: burritos
     names: {de: "Carnitas-Burrito", en: "Carnitas burrito", es: "Burrito de carnitas"}
     gender: {de: m}
@@ -146,6 +164,7 @@ items:
     price: "11.50"
     modifiers: [no-onion, no-cilantro, no-beans, add-guacamole, add-cheese, bowl]
   - id: chicken-burrito
+    number: 6
     category: burritos
     names: {de: "Hähnchen-Burrito", en: "Chicken burrito", es: "Burrito de pollo"}
     gender: {de: m}
@@ -153,6 +172,7 @@ items:
     price: "10.75"
     modifiers: [no-onion, no-cilantro, no-beans, add-guacamole, add-cheese, bowl]
   - id: chicken-quesadilla
+    number: 7
     category: quesadillas
     names: {de: "Hähnchen-Quesadilla", en: "Chicken quesadilla", es: "Quesadilla de pollo"}
     gender: {de: f, es: f}
@@ -160,6 +180,7 @@ items:
     price: "9.00"
     modifiers: [no-onion, add-guacamole, extra-salsa]
   - id: cheese-quesadilla
+    number: 8
     category: quesadillas
     names: {de: "Käse-Quesadilla", en: "Cheese quesadilla", es: "Quesadilla de queso"}
     gender: {de: f, es: f}
@@ -167,6 +188,7 @@ items:
     price: "7.50"
     modifiers: [add-guacamole, extra-salsa]
   - id: elote
+    number: 9
     category: sides
     names: {de: "Elote", en: "Elote", es: "Elote"}
     gender: {de: m}
@@ -174,6 +196,7 @@ items:
     price: "4.50"
     modifiers: [no-chili, add-cheese]
   - id: chips-and-salsa
+    number: 10
     category: sides
     names: {de: "Nachos mit Salsa", en: "Chips and salsa", es: "Totopos con salsa"}
     gender: {de: p, en: p, es: p}
@@ -182,6 +205,7 @@ items:
     price: "3.95"
     modifiers: []
   - id: chips-and-guacamole
+    number: 11
     category: sides
     names: {de: "Nachos mit Guacamole", en: "Chips and guacamole", es: "Totopos con guacamole"}
     gender: {de: p, en: p, es: p}
@@ -190,6 +214,7 @@ items:
     price: "6.50"
     modifiers: []
   - id: horchata
+    number: 12
     category: drinks
     names: {de: "Horchata", en: "Horchata", es: "Horchata"}
     gender: {de: f, es: f}
@@ -197,6 +222,7 @@ items:
     sizes: {regular: "3.25", large: "4.25"}
     modifiers: [no-ice]
   - id: agua-de-jamaica
+    number: 13
     category: drinks
     names: {de: "Agua de Jamaica", en: "Agua de jamaica", es: "Agua de jamaica"}
     gender: {de: n, es: m}   # "un agua", like "el agua"
@@ -205,6 +231,7 @@ items:
     sizes: {regular: "3.00", large: "3.75"}
     modifiers: [no-ice]
   - id: mexican-coke
+    number: 14
     category: drinks
     names: {de: "Mexikanische Cola", en: "Mexican Coke", es: "Coca-Cola mexicana"}
     gender: {de: f, es: f}
@@ -213,6 +240,20 @@ items:
     aliases: ["coke", "coca cola", "coca", "coca-cola", "cola", "mexikanische cola", "mexican cola"]
     price: "3.50"
     modifiers: []
+  - id: taco-menu
+    number: 20
+    category: menus
+    names: {de: "Taco-Menü", en: "Taco combo", es: "Menú de tacos"}
+    gender: {de: n, es: m}
+    plural: {de: "Taco-Menüs", en: "taco combos", es: "menús de tacos"}
+    aliases: ["taco menu", "taco menü", "menu de tacos", "combo", "taco-menu", "tacos combo"]
+    price: "13.50"
+    includes: [{item: al-pastor-taco, quantity: 3}]
+    choices:
+      - id: drink
+        names: {de: "Getränk", en: "drink", es: "bebida"}
+        options: [drink-horchata, drink-jamaica, drink-coke]
+    modifiers: [no-onion, extra-salsa]
 
 sizes:
   regular:

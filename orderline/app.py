@@ -322,7 +322,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                            "address": menu.restaurant.address, "facts": menu.restaurant.facts["en"],
                            "pickup_minutes": menu.restaurant.pickup_minutes, "currency": menu.locale.currency,
                            "languages": menu.languages},
-            "items": [{"id": i.id, "category": i.category, "names": i.names, "price": i.price and str(i.price),
+            "items": [{"id": i.id, "number": i.number, "sold_out": i.sold_out, "category": i.category,
+                       "names": i.names, "price": i.price and str(i.price),
                        "sizes": {k: str(v) for k, v in i.sizes.items()},
                        "modifiers": [{"name": menu.modifiers[m].names["en"], "price": str(menu.modifiers[m].price)}
                                      for m in i.modifiers]} for i in menu.items.values()],
