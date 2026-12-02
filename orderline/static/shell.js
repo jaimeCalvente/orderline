@@ -1,6 +1,8 @@
-// The parts every page shares: icons, the engine status in the top bar, and the one demo strip.
+// The parts every page shares: icons, the engine status in the top bar, the language switch, sound alerts and the one
+// demo strip.
 import { $, api, h, live, setCurrency } from "./dom.js";
 import { hydrateIcons, icon } from "./icons.js";
+import { chooseLanguage, currentLanguage, initI18n, SUPPORTED, t } from "./i18n.js";
 
 // Audible alert for staff: a two-tone beep when a caller needs a person or an order waits for Accept / Reject, and
 // again every 10 s while one still waits. Browsers only allow sound after a click, so it starts with the button.
@@ -35,14 +37,15 @@ async function waitingForStaff() {
 }
 
 function alerts(right) {
+  const label = () => t(soundOn ? "alerts.on" : "alerts.off");
   const toggle = h("button", { class: "link", type: "button", "aria-pressed": String(soundOn),
     onclick: () => {
       soundOn = !soundOn;
       if (soundOn) { audio = audio || new AudioContext(); audio.resume(); beep(); }
       try { localStorage.setItem("orderline-alerts", soundOn ? "on" : "off"); } catch { /* ignore */ }
-      toggle.textContent = soundOn ? "Alerts on" : "Alerts off";
+      toggle.textContent = label();
       toggle.setAttribute("aria-pressed", String(soundOn));
-    } }, soundOn ? "Alerts on" : "Alerts off");
+    } }, label());
   right.append(toggle);
   live((kind, data) => {
     if (kind === "staff" || (kind === "order" && data.order && data.order.state === "callback" && !data.decided_by)) beep();
@@ -50,7 +53,13 @@ function alerts(right) {
   setInterval(async () => { if (soundOn && await waitingForStaff()) beep(); }, ALERT_EVERY_MS);
 }
 
+function languageSwitch() {
+  return h("select", { "aria-label": t("lang.label"), onchange: (event) => chooseLanguage(event.target.value) },
+    SUPPORTED.map((code) => h("option", { value: code, selected: code === currentLanguage() }, t(`lang.self.${code}`))));
+}
+
 export async function shell() {
+  await initI18n();
   hydrateIcons();
   let info = null;
   try {
@@ -63,25 +72,23 @@ export async function shell() {
   if (right) {
     const engine = info.engine;
     right.replaceChildren(
-      h("span", {}, icon(engine.kind === "local" ? "cpu" : "cloud"), `${engine.label}`),
+      h("span", {}, icon(engine.kind === "local" ? "cpu" : "cloud"), t(`engine.${engine.kind}`)),
       engine.local_audio
-        ? h("span", { class: "ok" }, icon("lock"), h("span", {}, "Audio stays on this machine"))
-        : h("span", { class: "paid" }, icon("alert"), h("span", {}, "Audio goes to OpenAI")),
+        ? h("span", { class: "ok" }, icon("lock"), h("span", {}, t("audio.local")))
+        : h("span", { class: "paid" }, icon("alert"), h("span", {}, t("audio.remote"))),
     );
-  }
-  if (right) {
+    right.append(languageSwitch());
     try {
       const me = await api("/api/me");
       if (!me.open) {
         right.append(h("span", {}, me.user),
-          h("button", { class: "link", type: "button", onclick: async () => { await api("/api/logout", { method: "POST" }); location.assign("/login"); } }, "Sign out"));
+          h("button", { class: "link", type: "button", onclick: async () => { await api("/api/logout", { method: "POST" }); location.assign("/login"); } }, t("auth.signout")));
       }
     } catch { /* the page still works without the account name */ }
+    alerts(right);
   }
-  if (right) alerts(right);
   if (info.demo) {
-    document.body.prepend(h("p", { class: "demo" },
-      `Demo: ${info.restaurant.name} and its callers are fictional; calls are replayed from scripts with generated reply times.`));
+    document.body.prepend(h("p", { class: "demo" }, t("demo.strip", { name: info.restaurant.name })));
   }
   return info;
 }

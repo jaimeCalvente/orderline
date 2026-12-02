@@ -169,12 +169,12 @@ class CallSession:
     def ms(self) -> int:
         return round((self._clock() - self._started) * 1000)
 
-    def snapshot(self) -> dict:
+    def snapshot(self, language: str = "en") -> dict:
         return {
             "id": self.id, "phone": self.phone, "caller_name": self.customer_name, "channel": self.channel,
             "phone_withheld": self.channel == "twilio" and is_withheld(self.phone),
             "engine": self.engine, "language": self.language, "languages": self.languages, "stage": self.stage,
-            "cart": self.cart.as_dict(), "elapsed_ms": self.ms(), "ended": self.ended,
+            "cart": self.cart.as_dict(language), "elapsed_ms": self.ms(), "ended": self.ended,
             "order": self.order["number"] if self.order else None,
         }
 

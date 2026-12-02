@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS users (
     username TEXT PRIMARY KEY,
     password_hash TEXT NOT NULL,
     disabled INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    language TEXT
 );
 CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
@@ -76,6 +77,8 @@ class Auth:
         with self.lock:
             self.db.execute("PRAGMA foreign_keys=ON")
             self.db.executescript(SCHEMA)
+            if "language" not in {row["name"] for row in self.db.execute("PRAGMA table_info(users)")}:
+                self.db.execute("ALTER TABLE users ADD COLUMN language TEXT")   # databases from before the language switch
         # A hash to compare against when the username doesn't exist, so a login takes as long either way.
         self._dummy = hash_password("not-a-real-password")
 
@@ -125,6 +128,16 @@ class Auth:
             self.db.execute("UPDATE users SET disabled = ? WHERE username = ?", (int(disabled), name))
             if disabled:
                 self.db.execute("DELETE FROM sessions WHERE username = ?", (name,))
+
+    def language(self, username: str) -> str | None:
+        """The board language this user picked, if any."""
+        with self.lock:
+            row = self.db.execute("SELECT language FROM users WHERE username = ?", (username,)).fetchone()
+        return row["language"] if row else None
+
+    def set_language(self, username: str, language: str) -> None:
+        with self.lock:
+            self.db.execute("UPDATE users SET language = ? WHERE username = ?", (language, username))
 
     def users(self) -> list[dict]:
         with self.lock:

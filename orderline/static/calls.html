@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Call review | Orderline</title>
+<title data-i18n="title.calls">Call review | Orderline</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/static/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/app.css">
@@ -12,31 +12,31 @@
 <body>
 <header class="top">
   <a class="brand" href="/"><span class="mark"><i data-icon="phone"></i></span>Orderline</a>
-  <nav class="tabs" aria-label="Main">
-      <a href="/"><i data-icon="board"></i>Service</a>
-      <a href="/orders"><i data-icon="ticket"></i>Orders</a>
-      <a href="/calls" aria-current="page"><i data-icon="play"></i>Call review</a>
-      <a href="/menu"><i data-icon="menu"></i>Menu</a>
+  <nav class="tabs" aria-label="Main" data-i18n-aria="nav.main">
+      <a href="/"><i data-icon="board"></i><span data-i18n="nav.service">Service</span></a>
+      <a href="/orders"><i data-icon="ticket"></i><span data-i18n="nav.orders">Orders</span></a>
+      <a href="/calls" aria-current="page"><i data-icon="play"></i><span data-i18n="nav.calls">Call review</span></a>
+      <a href="/menu"><i data-icon="menu"></i><span data-i18n="nav.menu">Menu</span></a>
   </nav>
   <div class="right"></div>
 </header>
 <main class="page">
   <div class="obj">
-    <div><h1>Call review</h1><p id="counts"></p></div>
-    <div class="acts"><span class="seg" role="group" aria-label="Show" id="filter"></span></div>
+    <div><h1 data-i18n="calls.heading">Call review</h1><p id="counts"></p></div>
+    <div class="acts"><span class="seg" role="group" aria-label="Show" data-i18n-aria="calls.show" id="filter"></span></div>
   </div>
   <div class="panel">
     <table class="table">
-      <thead><tr><th>Caller</th><th>Outcome</th><th class="hide-sm">Language</th><th class="hide-sm r">Engine</th><th class="r">Order</th></tr></thead>
+      <thead><tr><th data-i18n="calls.caller">Caller</th><th data-i18n="calls.outcome">Outcome</th><th class="hide-sm" data-i18n="calls.language">Language</th><th class="hide-sm r" data-i18n="calls.engine">Engine</th><th class="r" data-i18n="calls.order_col">Order</th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
   </div>
 </main>
-<nav class="mobile-tabs" aria-label="Main">
-  <a href="/"><i data-icon="board"></i>Service</a>
-  <a href="/orders"><i data-icon="ticket"></i>Orders</a>
-  <a href="/calls" aria-current="page"><i data-icon="play"></i>Call review</a>
-  <a href="/menu"><i data-icon="menu"></i>Menu</a>
+<nav class="mobile-tabs" aria-label="Main" data-i18n-aria="nav.main">
+  <a href="/"><i data-icon="board"></i><span data-i18n="nav.service">Service</span></a>
+  <a href="/orders"><i data-icon="ticket"></i><span data-i18n="nav.orders">Orders</span></a>
+  <a href="/calls" aria-current="page"><i data-icon="play"></i><span data-i18n="nav.calls">Call review</span></a>
+  <a href="/menu"><i data-icon="menu"></i><span data-i18n="nav.menu">Menu</span></a>
 </nav>
 </body>
 </html>

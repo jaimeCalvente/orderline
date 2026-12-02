@@ -1,7 +1,9 @@
 // The sign-in form: posts the credentials, then goes on to the page the visitor asked for.
 import { $ } from "./dom.js";
 import { hydrateIcons } from "./icons.js";
+import { initI18n, t } from "./i18n.js";
 
+await initI18n();
 hydrateIcons();
 
 // Only a path on this site: "/orders", never "//elsewhere" or a full URL.
@@ -24,7 +26,6 @@ $("#login").addEventListener("submit", async (event) => {
     location.replace(destination());
     return;
   }
-  const detail = await response.json().catch(() => ({}));
-  error.textContent = typeof detail.detail === "string" ? detail.detail : "Sign-in failed.";
+  error.textContent = t(response.status === 401 ? "login.wrong" : response.status === 429 ? "login.throttled" : "login.failed");
   error.hidden = false;
 });

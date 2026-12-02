@@ -1,4 +1,5 @@
 // Small helpers for building the page without innerHTML, so words from calls are never parsed as markup.
+import { currentLanguage, numberTag, SUPPORTED, t } from "./i18n.js";
 
 export function h(tag, attributes = {}, ...children) {
   const element = document.createElement(tag);
@@ -22,8 +23,14 @@ export function append(element, ...children) {
 
 export const $ = (selector, root = document) => root.querySelector(selector);
 
+// GET requests for the board carry the user's language, so item names on tickets come back in it.
+function inLanguage(path) {
+  return `${path}${path.includes("?") ? "&" : "?"}lang=${currentLanguage()}`;
+}
+
 export async function api(path, options = {}) {
-  const response = await fetch(path, {
+  const getting = (options.method || "GET").toUpperCase() === "GET" && path.startsWith("/api/");
+  const response = await fetch(getting ? inLanguage(path) : path, {
     headers: options.body ? { "Content-Type": "application/json" } : {},
     ...options,
     body: options.body ? JSON.stringify(options.body) : undefined,
@@ -53,12 +60,12 @@ export function throttle(fn, ms) {
   };
 }
 
-// Money in the restaurant's currency, written the way the staff screens are written (English): "€31.25".
+// Money in the restaurant's currency, written the way the staff member's language writes it: "€31.25", "31,25 €".
 let currency = "EUR";
 export function setCurrency(code) { if (code) currency = code; }
 export const money = (value) =>
-  new Intl.NumberFormat("en-IE", { style: "currency", currency }).format(Number(value || 0));
-export const thousands = (n) => Number(n).toLocaleString("en-US");
+  new Intl.NumberFormat(numberTag(), { style: "currency", currency }).format(Number(value || 0));
+export const thousands = (n) => Number(n).toLocaleString(numberTag());
 
 // Times arrive in the restaurant's own time zone ("2026-12-01T12:31:05-06:00"); show them as they are.
 export function clock(iso) {
@@ -76,14 +83,14 @@ const WITHHELD = new Set(["266696687", "86282452253", "7378742833", "2562533", "
 export const isWithheld = (number) => !!number && (!/\d/.test(number) || WITHHELD.has(number.replace(/\D/g, "")));
 
 export function phone(number) {
-  if (isWithheld(number)) return "Withheld number";
+  if (isWithheld(number)) return t("phone.withheld");
   const berlin = /^\+49(30)(\d{5})(\d+)$/.exec(number || "");
   if (berlin) return `+49 ${berlin[1]} ${berlin[2]} ${berlin[3]}`;
   const german = /^\+49(\d{3,4})(\d+)$/.exec(number || "");
   if (german) return `+49 ${german[1]} ${german[2]}`;
   const us = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(number || "");
   if (us) return `(${us[1]}) ${us[2]}-${us[3]}`;
-  return number || "Unknown number";
+  return number || t("phone.unknown");
 }
 
 export function initials(name) {
@@ -96,8 +103,14 @@ export function colour(seed) {
   return `c${n % 5}`;
 }
 
-export const LANGUAGES = { de: "German", en: "English", es: "Spanish" };
-export const languageList = (codes) => (codes || "en").split(",").map((c) => LANGUAGES[c] || c).join(" then ");
+export const languageName = (code) => (SUPPORTED.includes(code) ? t(`lang.name.${code}`) : code);
+export const languageList = (codes) => (codes || "en").split(",").map(languageName).join(t("lang.then"));
+
+// A cart line as a ticket shows it: the name, with the size unless it is the ordinary one.
+export const lineName = (line) => (line.size_name && line.size !== "regular" ? `${line.name}, ${line.size_name}` : line.name);
+
+// "Browser test call", or the caller's number.
+export const callerLabel = (call) => (call.channel === "browser" ? t("call.browser") : phone(call.phone));
 
 export function setText(selector, text) {
   const element = $(selector);

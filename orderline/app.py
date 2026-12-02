@@ -44,6 +44,13 @@ class LoginRequired(Exception):
     pass
 
 
+STAFF_LANGUAGES = ("de", "en", "es")
+
+
+class LanguageChoice(BaseModel):
+    language: str
+
+
 class Decision(BaseModel):
     decision: str   # accept or reject
 
@@ -192,7 +199,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/me")
     def api_me(request: Request):
-        return {"user": request.state.user, "open": auth.session_user(request.cookies.get(SESSION_COOKIE)) is None}
+        open_ = auth.session_user(request.cookies.get(SESSION_COOKIE)) is None
+        return {"user": request.state.user, "open": open_, "language": None if open_ else auth.language(request.state.user)}
+
+    @app.post("/api/me/language")
+    def api_me_language(body: LanguageChoice, request: Request):
+        """The board language of the signed-in user (staff see the board, and item names on tickets, in it)."""
+        if body.language not in STAFF_LANGUAGES:
+            raise HTTPException(422, f"Language must be one of {', '.join(STAFF_LANGUAGES)}")
+        if auth.session_user(request.cookies.get(SESSION_COOKIE)) is not None:   # the open demo has no account to store it on
+            auth.set_language(request.state.user, body.language)
+        return {"language": body.language}
     app.state.now = now
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(settings.allowed_hosts), www_redirect=False)
 
@@ -239,10 +256,36 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # ---- data ----------------------------------------------------------------------------------------------------
 
+    def staff_language(request: Request) -> str:
+        """The language the board is shown in: ?lang= (the page sends the signed-in user's choice), else English."""
+        language = request.query_params.get("lang", "en")
+        return language if language in STAFF_LANGUAGES else "en"
+
+    def localized_lines(lines: list[dict], language: str) -> list[dict]:
+        """Ticket lines with item, size and option names in the staff member's language, whatever language the caller
+        ordered in (older orders, stored without option ids, keep the names they were saved with)."""
+        out = []
+        for line in lines:
+            item = menu.items.get(line.get("item_id", ""))
+            if item is None or "modifier_ids" not in line:
+                out.append(line)
+                continue
+            out.append({**line, "name": menu.item_name(item.id, language),
+                        "size_name": menu.size_name(line["size"], language) if line.get("size") else None,
+                        "modifiers": [menu.modifiers[m].names.get(language) or menu.modifiers[m].names["en"]
+                                      for m in line["modifier_ids"]],
+                        "includes": [{"quantity": n * line["quantity"], "name": menu.item_name(i, language)}
+                                     for i, n in item.includes]})
+        return out
+
+    def localized_order(order: dict, language: str) -> dict:
+        return {**order, "lines": localized_lines(order["lines"], language)}
+
     @app.get("/api/board")
-    def api_board():
+    def api_board(request: Request):
+        language = staff_language(request)
         data = board_numbers.board(store, list(live.values()), since=service_start(), target_ms=settings.target_ms,
-                                   timezone=tz)
+                                   timezone=tz, language=language, localize=lambda order: localized_order(order, language))
         restaurant = {"name": menu.restaurant.name, "city": menu.restaurant.city,
                       "currency": menu.locale.currency, "languages": menu.languages}
         return {**data, "restaurant": restaurant,
@@ -271,14 +314,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return out
 
     @app.get("/api/calls/{call_id}")
-    def api_call(call_id: str):
+    def api_call(call_id: str, request: Request):
+        language = staff_language(request)
         row = store.call(call_id)
         if not row:
             raise HTTPException(404, "No such call")
         session = live.get(call_id)
         row = {**row, "phone_withheld": row["channel"] == "twilio" and is_withheld(row["phone"])}
-        return {"call": row, "live": session.snapshot() if session else None, "timeline": store.timeline(call_id),
-                "order": store.order_for_call(call_id), "target_ms": settings.target_ms}
+        order = store.order_for_call(call_id)
+        stored = row["cart"]
+        row = {**row, "cart": {**stored, "lines": localized_lines(stored.get("lines", []), language)}}
+        return {"call": row, "live": session.snapshot(language) if session else None, "timeline": store.timeline(call_id),
+                "order": order and localized_order(order, language), "target_ms": settings.target_ms}
 
     @app.get("/api/calls/{call_id}/recording")
     def api_recording(call_id: str):
@@ -291,9 +338,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return FileResponse(path, media_type="audio/wav")
 
     @app.get("/api/orders")
-    def api_orders():
+    def api_orders(request: Request):
+        language = staff_language(request)
         orders = store.orders(since=(now() - timedelta(hours=12)).isoformat(timespec="milliseconds"), limit=300)
-        return [{**order, "phone_withheld": is_withheld(order["phone"])} for order in orders]
+        return [{**localized_order(order, language), "phone_withheld": is_withheld(order["phone"])} for order in orders]
 
     async def tell_caller(order: dict, accepted: bool) -> str:
         """Staff's decision reaches the caller: said on the line if they are still on it, else by SMS (when enabled and
@@ -347,16 +395,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return order
 
     @app.get("/api/menu")
-    def api_menu():
+    def api_menu(request: Request):
+        language = staff_language(request)
         return {
             "restaurant": {"name": menu.restaurant.name, "city": menu.restaurant.city,
-                           "address": menu.restaurant.address, "facts": menu.restaurant.facts["en"],
+                           "address": menu.restaurant.address,
+                           "facts": menu.restaurant.facts.get(language) or menu.restaurant.facts["en"],
                            "pickup_minutes": menu.restaurant.pickup_minutes, "currency": menu.locale.currency,
                            "languages": menu.languages},
             "items": [{"id": i.id, "number": i.number, "sold_out": i.sold_out, "category": i.category,
                        "names": i.names, "price": i.price and str(i.price),
                        "sizes": {k: str(v) for k, v in i.sizes.items()},
-                       "modifiers": [{"name": menu.modifiers[m].names["en"], "price": str(menu.modifiers[m].price)}
+                       "modifiers": [{"name": menu.modifiers[m].names.get(language) or menu.modifiers[m].names["en"],
+                                      "price": str(menu.modifiers[m].price)}
                                      for m in i.modifiers]} for i in menu.items.values()],
         }
 

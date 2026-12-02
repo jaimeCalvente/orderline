@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Call | Orderline</title>
+<title data-i18n="title.call">Call | Orderline</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/static/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/app.css">
@@ -12,30 +12,30 @@
 <body>
 <header class="top">
   <a class="brand" href="/"><span class="mark"><i data-icon="phone"></i></span>Orderline</a>
-  <nav class="tabs" aria-label="Main">
-      <a href="/"><i data-icon="board"></i>Service</a>
-      <a href="/orders"><i data-icon="ticket"></i>Orders</a>
-      <a href="/calls" aria-current="page"><i data-icon="play"></i>Call review</a>
-      <a href="/menu"><i data-icon="menu"></i>Menu</a>
+  <nav class="tabs" aria-label="Main" data-i18n-aria="nav.main">
+      <a href="/"><i data-icon="board"></i><span data-i18n="nav.service">Service</span></a>
+      <a href="/orders"><i data-icon="ticket"></i><span data-i18n="nav.orders">Orders</span></a>
+      <a href="/calls" aria-current="page"><i data-icon="play"></i><span data-i18n="nav.calls">Call review</span></a>
+      <a href="/menu"><i data-icon="menu"></i><span data-i18n="nav.menu">Menu</span></a>
   </nav>
   <div class="right"></div>
 </header>
 <main class="page">
-  <a class="back" href="/calls"><i data-icon="back" class="s"></i>All calls</a>
+  <a class="back" href="/calls"><i data-icon="back" class="s"></i><span data-i18n="call.all_calls">All calls</span></a>
   <div class="c-head" id="head"></div>
   <div class="call">
     <div class="left" id="left">
-      <section class="panel strip" aria-label="Reply time for this call" id="strip"></section>
-      <section class="panel convo" aria-label="Conversation" id="convo"></section>
+      <section class="panel strip" aria-label="Reply time for this call" data-i18n-aria="call.reply_time_aria" id="strip"></section>
+      <section class="panel convo" aria-label="Conversation" data-i18n-aria="call.conversation_aria" id="convo"></section>
     </div>
-    <aside class="panel cart" aria-label="Cart" id="cart"></aside>
+    <aside class="panel cart" aria-label="Cart" data-i18n-aria="cart.title" id="cart"></aside>
   </div>
 </main>
-<nav class="mobile-tabs" aria-label="Main">
-  <a href="/"><i data-icon="board"></i>Service</a>
-  <a href="/orders"><i data-icon="ticket"></i>Orders</a>
-  <a href="/calls" aria-current="page"><i data-icon="play"></i>Call review</a>
-  <a href="/menu"><i data-icon="menu"></i>Menu</a>
+<nav class="mobile-tabs" aria-label="Main" data-i18n-aria="nav.main">
+  <a href="/"><i data-icon="board"></i><span data-i18n="nav.service">Service</span></a>
+  <a href="/orders"><i data-icon="ticket"></i><span data-i18n="nav.orders">Orders</span></a>
+  <a href="/calls" aria-current="page"><i data-icon="play"></i><span data-i18n="nav.calls">Call review</span></a>
+  <a href="/menu"><i data-icon="menu"></i><span data-i18n="nav.menu">Menu</span></a>
 </nav>
 </body>
 </html>

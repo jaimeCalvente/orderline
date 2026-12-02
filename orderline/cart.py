@@ -96,6 +96,7 @@ class Cart:
                  "quantity": line.quantity, "size": line.size,
                  "size_name": self.menu.size_name(line.size, language) if line.size else None,
                  "modifiers": [self.menu.modifiers[m].names[language] for m in line.modifiers],
+                 "modifier_ids": list(line.modifiers),
                  "number": self.menu.items[line.item_id].number,
                  "includes": [{"quantity": n * line.quantity, "name": self.menu.item_name(i, language)}
                               for i, n in self.menu.items[line.item_id].includes],
