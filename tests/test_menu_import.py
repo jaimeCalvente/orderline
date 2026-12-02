@@ -56,3 +56,17 @@ def test_duplicate_names_get_unique_ids_and_the_command_line_works(tmp_path, cap
     (tmp_path / "empty.txt").write_text("hello", encoding="utf-8")
     assert main([str(tmp_path / "empty.txt"), "--name", "X", "--city", "Y"]) == 1
     assert slug("Käse-Quesadilla") == "kase-quesadilla"
+
+
+def test_the_menu_check_passes_the_demo_menu_and_fails_a_draft(tmp_path, capsys):
+    from orderline.menu import MENUS_DIR
+    from orderline.menu_check import main as check
+
+    assert check([str(MENUS_DIR / "tres-molinos.yaml")]) == 0 and "OK" in capsys.readouterr().out
+    draft = tmp_path / "draft.yaml"
+    items = parse_dump(DUMP.read_text(encoding="utf-8"))
+    draft.write_text(draft_yaml(items, name="X", city="Y", language="de"), encoding="utf-8")
+    assert check([str(draft)]) == 1
+    out = capsys.readouterr().out
+    assert "still a TODO" in out and "every weekday in 'hours:' is closed" in out and "problem(s)" in out
+    assert check([str(tmp_path / "missing.yaml")]) == 1 and "does not load" in capsys.readouterr().out

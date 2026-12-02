@@ -44,3 +44,4 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 "evaluation/generate.py" = ["E501", "B007", "F841"]
 # Prose in three languages for a lawyer.
 "orderline/tom.py" = ["E501"]
+"orderline/pilot_results.py" = ["E501"]
